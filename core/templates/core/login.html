@@ -1,0 +1,3 @@
+{% extends 'core/base.html' %}{% block content %}
+<h1>개인 계정 로그인</h1><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>로그인</button></form>
+{% endblock %}

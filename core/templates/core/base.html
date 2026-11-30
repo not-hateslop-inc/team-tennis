@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>업무 관리 MVP</title>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#182c35}nav{display:flex;gap:1rem;align-items:center;border-bottom:1px solid #ccc;padding-bottom:1rem}nav form{margin-left:auto}section{border:1px solid #ddd;padding:1rem;margin:1rem 0}dt{font-weight:bold}dd{margin:0 0 .6rem}a{color:#076a77}button,input{padding:.5rem}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ddd}</style></head>
+<body><nav><a href="{% url 'event-list' %}">행사 목록</a>{% if user.is_authenticated %}<span>{{ user.get_full_name|default:user.username }} · {{ user.profile.get_role_display }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% endif %}</nav>
+<p>로컬 MVP · 출처와 기준일을 확인하세요. 검토 확인은 업무 완료나 지급 완료가 아닙니다.</p>
+{% block content %}{% endblock %}</body></html>

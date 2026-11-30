@@ -1,0 +1,1 @@
+{% extends 'core/base.html' %}{% block content %}<h1>재무 {{ record.id }}</h1><p>{{ record.get_department_display }} · 금액: {{ record.amount_krw|default_if_none:'미기록' }} 원</p>{% include 'core/source.html' %}<p>종류: {{ record.source_type }} · 예산 ID: {{ record.budget_id|default_if_none:'미기록' }}</p><p>기준일 이후 지급 여부는 단정하지 않습니다.</p>{% endblock %}

@@ -1,6 +1,6 @@
 # MVP 인터페이스 계약
 
-이 문서는 두 브랜치가 합의한 구현 목표이며 아직 구현된 API가 아니다. Django 서버 렌더링 화면이 기본이다. 아래 JSON API는 화면에서 비동기 요청이 필요할 때 사용하는 최소 공통 계약이며, 필요 없는 엔드포인트는 추가하지 않는다. AI API는 결정되지 않았다.
+이 문서는 두 브랜치의 공통 계약이다. 2026-12-01 공통 기반에서 아래 6개 경로를 구현했다. Django 서버 렌더링 화면이 기본이다. 아래 JSON API는 화면에서 비동기 요청이 필요할 때 사용하는 최소 공통 계약이며, 필요 없는 엔드포인트는 추가하지 않는다. AI API는 결정되지 않았다.
 
 ## 공통 규칙
 
@@ -33,10 +33,10 @@
 ## 공통 필드
 
 - 현재 사용자: `id`(정수), `display_name`(문자열), `role`(`ceo`, `education`, `finance`, `operations`).
-- 행사: `id`(예: `EVT-015`), `title`, `event_date`(날짜 또는 null), `status`(원본 상태), `source_url`(URL 또는 null).
-- 문서: `id`(원본 문서 ID), `title`, `department`(`education`, `finance`, `operations`), `document_date`(날짜 또는 null), `status`(원본 상태), `source_url`(URL 또는 null). 확인된 관련 문서만 연결한다.
+- 행사: `id`(예: `EVT-015`), `title`, `event_date`(날짜 또는 null), `status`(원본 상태 또는 null), `source_url`(URL 또는 null).
+- 문서: `id`(원본 문서 ID), `title`, `department`(`education`, `finance`, `operations`), `document_date`(날짜 또는 null), `status`(원본 상태 또는 null), `source_url`(URL 또는 null). 확인된 관련 문서만 연결한다.
 - 확인 사항: `id`(서비스 내 정수), `event_id`, `description`, `assignee_id`(사용자 ID 또는 null), `source_document_id`(원본 ID 또는 null), `source_excerpt`(문자열 또는 null), `review_status`(`unreviewed`, `confirmed`, `dismissed`). `confirmed`는 사람이 검토했다는 뜻이지 업무가 완료됐다는 뜻이 아니다.
-- 재무: `id`(원본 정산·지급·거래 ID), `event_id`, `department`, `amount_krw`(정수), `status`(원본 상태), `as_of`(날짜), `budget_id`(원본 ID 또는 null), `source_type`(예: `claim`), `source_reference`(출처 또는 null). 각 필드의 원천과 기준일을 보존한다.
+- 재무: `id`(원본 정산·지급·거래 ID), `event_id`, `department`, `amount_krw`(정수 또는 null), `status`(원본 상태 또는 null), `as_of`(날짜 또는 null), `budget_id`(원본 ID 또는 null), `source_type`(예: `claim`), `source_reference`(출처 또는 null). 각 필드의 원천과 기준일을 보존한다.
 
 행사 상세 `data`는 행사 필드와 `documents` 배열, `actions` 배열을 포함한다. 재무는 별도 경로에서만 반환한다. 목록 및 상세에서 같은 객체는 동일한 필드와 의미를 사용한다.
 
@@ -57,3 +57,16 @@
 - 교육·재무 사용자는 채용 상세에 접근할 수 없다. 조치 상태는 담당자만 변경한다.
 - CSRF 없는 변경 요청, 유효하지 않은 상태, 존재하지 않는 ID에 대한 응답을 확인한다.
 - 원본의 지급 전과 미기록을 각각 유지하고 2026-11-26 기준임을 표시한다.
+
+
+## 공통 기반 구현과 계약 보완 (2026-12-01)
+
+- 표의 6개 경로를 구현했다. 행사·문서·확인 사항 조회는 팀원 화면에서 사용할 공통 인터페이스이며, 확인 사항 화면은 후속 작업이다. 재무 조회는 행사 재무 GET으로 분리하며 행사 기본 응답에는 포함하지 않는다.
+- 원본 미기록 규칙에 맞게 재무 `amount_krw`, `status`, `as_of`의 nullable 표현을 명시했다. 기존 상단의 null 규칙을 구체화한 것으로, 클라이언트는 0·완료로 기본값을 넣지 않는다. 실제 등록 시 확인된 기준일은 반드시 보존한다.
+- 행사·문서·재무 응답에 출처 보존용 `source_reference`, `as_of`, `source_url`을 일관되게 포함한다(각각 문자열/날짜/URL 또는 null). 기존 필드를 삭제하지 않는 추가다. 관련 원본 상태도 미기록이면 null이다.
+- 승인된 네 역할만 업무 자원에 접근한다. 프로필이 없는 계정은 `/me/`를 포함해 403이다. 현재 사용자 역할은 계정의 Profile에서 결정한다. 관리자 플래그만으로 허용하지 않는다.
+- 상태 변경은 담당자 ID뿐 아니라 서버에 저장된 `assigned_role`과 현재 역할이 일치해야 한다. 이 필드는 내부 권한 정보로 PATCH나 사용자 입력에서 변경할 수 없다. CEO 예외는 없다. 담당자/역할 미지정이면 변경 불가다.
+- 재무부 문서와 이를 근거로 한 확인 사항은 CEO·재무만 조회한다. 교육·운영 문서 및 공통 확인 사항은 기존 MVP의 공통 조회 범위를 따른다. 재무·채용 제한 내용을 공통 설명·발췌에 복사하지 않는다. 추가 민감 확인 사항이 필요하면 별도 접근 계약을 먼저 정한다.
+- `/finance/{record_id}/`는 HTML 상세이며 공통 `finance_for`에서 객체를 조회한다. 다른 부서나 없는 ID는 모두 404다. `/recruitment/{record_id}/` HTML 상세는 CEO·운영만 허용하고 다른 역할에는 404다. 채용 JSON API는 추가하지 않았다.
+- 구현된 API의 오류는 JSON이다. CSRF 오류도 JSON 403이며 표준 미들웨어가 뷰보다 먼저 검사하므로 CSRF 토큰 없는 PATCH는 미인증이어도 403일 수 있다. 미인증 GET과 CSRF 검증을 통과한 미인증 변경은 401이다. 정의되지 않은 URL 전체를 위한 JSON 오류 처리기는 추가하지 않았다.
+- 양쪽 작업 영향: 소유자는 공통 QuerySet·역할 검사와 nullable 원본 필드를 유지한다. 팀원은 공통 조회/PATCH를 재사용하고 오류 처리·CSRF·null 표시를 화면에 반영한다. 원본 자료 등록 시 `assigned_role`을 명시하고 `full_clean()`으로 관계를 검증한다. 모델과 사용 예는 [공통 기반 사용법](08-공통-기반-사용법.md)을 참고한다.

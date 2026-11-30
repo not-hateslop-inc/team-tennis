@@ -1,0 +1,4 @@
+{% extends 'core/base.html' %}{% block content %}<h1>{{ event.id }} · {{ event.title }}</h1><p>행사일: {{ event.event_date|date:'Y-m-d'|default:'미기록' }}</p>{% include 'core/source.html' with record=event %}
+<h2>확인된 관련 문서</h2>{% for document in documents %}<section><h3>{{ document.id }} · {{ document.title }}</h3><p>{{ document.get_department_display }} · 작성일: {{ document.document_date|date:'Y-m-d'|default:'미기록' }}</p>{% include 'core/source.html' with record=document %}</section>{% empty %}<p>연결이 확인된 문서가 없습니다. 미확정 관계는 연결하지 않습니다.</p>{% endfor %}
+<h2>조회 가능한 재무 기록</h2>{% for record in records %}<section><a href="{% url 'finance-detail' record.id %}">{{ record.id }}</a> · {{ record.get_department_display }} · {{ record.amount_krw|default_if_none:'미기록' }} 원{% include 'core/source.html' %}</section>{% empty %}<p>조회 가능한 기록이 없습니다. 미기록은 0원 또는 지급 완료를 의미하지 않습니다.</p>{% endfor %}
+<h2>확인 사항</h2><p>확인 사항 목록·편집 화면은 팀원 후속 작업입니다. 공통 조회·검토 인터페이스는 준비되어 있습니다.</p>{% endblock %}

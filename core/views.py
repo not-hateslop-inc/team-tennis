@@ -1,0 +1,144 @@
+import json
+from functools import wraps
+
+from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .models import ActionItem, Event, RecruitmentRecord
+from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for
+
+
+def error(code, message, status):
+    return JsonResponse({'error': {'code': code, 'message': message}}, status=status)
+
+
+def csrf_failure(request, reason=''):
+    if request.path.startswith('/api/'):
+        return error('forbidden', 'CSRF 검증에 실패했습니다.', 403)
+    return HttpResponseForbidden('CSRF 검증에 실패했습니다.')
+
+
+def access(*methods, api=False):
+    def decorate(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                if api:
+                    return error('unauthenticated', '로그인이 필요합니다.', 401)
+                return redirect(f'/accounts/login/?next={request.path}')
+            if not role_for(request.user):
+                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else HttpResponseForbidden('역할 승인이 필요합니다.')
+            if request.method not in methods:
+                response = error('method_not_allowed', '허용되지 않은 메서드입니다.', 405)
+                response['Allow'] = ', '.join(methods)
+                return response
+            try:
+                return view(request, *args, **kwargs)
+            except Http404:
+                if api:
+                    return error('not_found', '대상을 찾을 수 없습니다.', 404)
+                raise
+        return wrapped
+    return decorate
+
+
+def source_fields(record):
+    return {field: getattr(record, field) for field in ('status', 'source_url', 'source_reference', 'as_of')}
+
+
+def event_data(event):
+    return dict(id=event.pk, title=event.title, event_date=event.event_date, **source_fields(event))
+
+
+def document_data(document):
+    return dict(id=document.pk, title=document.title, department=document.department,
+                document_date=document.document_date, **source_fields(document))
+
+
+def action_data(action):
+    fields = ('id', 'event_id', 'description', 'assignee_id', 'source_document_id', 'source_excerpt', 'review_status')
+    return {field: getattr(action, field) for field in fields}
+
+
+def finance_data(record):
+    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type')
+    return dict({field: getattr(record, field) for field in fields}, **source_fields(record))
+
+
+@access('GET')
+def event_list(request):
+    return render(request, 'core/event_list.html', {'events': Event.objects.order_by('id')})
+
+
+@access('GET')
+def event_detail(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    return render(request, 'core/event_detail.html', {
+        'event': event, 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_for(request.user).filter(event=event).order_by('id'),
+    })
+
+
+@access('GET')
+def finance_detail(request, record_id):
+    record = get_object_or_404(finance_for(request.user), pk=record_id)
+    return render(request, 'core/finance_detail.html', {'record': record})
+
+
+@access('GET')
+def recruitment_detail(request, record_id):
+    if not can_view_recruitment(request.user):
+        raise Http404
+    record = get_object_or_404(RecruitmentRecord, pk=record_id)
+    return render(request, 'core/recruitment_detail.html', {'record': record})
+
+
+@access('GET', api=True)
+def me(request):
+    user = request.user
+    return JsonResponse({'data': {'id': user.pk, 'display_name': user.get_full_name() or user.username, 'role': role_for(user)}})
+
+
+@access('GET', api=True)
+def events_api(request):
+    return JsonResponse({'data': [event_data(event) for event in Event.objects.order_by('id')]})
+
+
+@access('GET', api=True)
+def event_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    data = event_data(event)
+    data['documents'] = [document_data(doc) for doc in documents_for(request.user).filter(events=event).order_by('id')]
+    data['actions'] = [action_data(action) for action in actions_for(request.user).filter(event=event).order_by('id')]
+    return JsonResponse({'data': data})
+
+
+@access('GET', api=True)
+def finance_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    records = finance_for(request.user).filter(event=event).order_by('id')
+    return JsonResponse({'data': [finance_data(record) for record in records]})
+
+
+@access('GET', api=True)
+def actions_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    return JsonResponse({'data': [action_data(action) for action in actions_for(request.user).filter(event=event).order_by('id')]})
+
+
+@access('PATCH', api=True)
+def review_action(request, action_id):
+    action = get_object_or_404(actions_for(request.user), pk=action_id)
+    if not can_review(request.user, action):
+        return error('forbidden', '담당 사용자와 역할이 일치해야 합니다.', 403)
+    if request.content_type != 'application/json':
+        return error('invalid_input', 'JSON 본문이 필요합니다.', 400)
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        return error('invalid_input', '올바른 JSON이 필요합니다.', 400)
+    if (not isinstance(payload, dict) or set(payload) != {'review_status'}
+            or payload['review_status'] not in ActionItem.ReviewStatus.values):
+        return error('invalid_input', '검토 상태만 허용됩니다.', 400)
+    action.review_status = payload['review_status']
+    action.save(update_fields=['review_status'])
+    return JsonResponse({'data': action_data(action)})

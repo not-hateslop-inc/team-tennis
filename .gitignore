@@ -1,0 +1,9 @@
+/docs/data/
+/docs/data.zip
+.venv/
+__pycache__/
+*.py[cod]
+db.sqlite3
+.env
+.env.*
+!.env.example

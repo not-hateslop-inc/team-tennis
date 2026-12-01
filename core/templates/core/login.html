@@ -1,4 +1,1 @@
-{% extends 'core/base.html' %}{% block content %}
-<h1>개인 계정 로그인</h1>{% for message in messages %}<p>{{ message }}</p>{% endfor %}<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>로그인</button></form>
-<p><a href="{% url 'signup' %}">회원가입</a></p>
-{% endblock %}
+{% extends 'core/base.html' %}{% block title %}로그인{% endblock %}{% block content %}<div class="auth-wrap"><section class="auth-intro"><p class="eyebrow">Team workspace</p><h1>흩어진 업무를<br>하나의 자료실에서.</h1><p>행사, 교육 자료와 재무 기록을<br>담당 역할에 맞게 확인하세요.</p><p class="extra">각 기록에는 원본 상태와 출처를 남깁니다.<br>미기록과 0원, 예정과 완료를 구분합니다.</p></section><section class="auth-card"><h1>개인 계정 로그인</h1><p class="muted">업무 자료를 보려면 로그인해 주세요.</p><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>로그인</button></form><p class="muted">계정이 없으신가요? <a href="{% url 'signup' %}">회원가입</a></p><p class="helptext">가입 후 역할 승인이 있어야 업무 자료를 조회할 수 있습니다.</p></section></div>{% endblock %}

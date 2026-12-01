@@ -1,3 +1,4 @@
 {% extends 'core/base.html' %}{% block content %}
-<h1>개인 계정 로그인</h1><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>로그인</button></form>
+<h1>개인 계정 로그인</h1>{% for message in messages %}<p>{{ message }}</p>{% endfor %}<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>로그인</button></form>
+<p><a href="{% url 'signup' %}">회원가입</a></p>
 {% endblock %}

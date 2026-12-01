@@ -1,0 +1,5 @@
+{% extends 'core/base.html' %}{% block content %}
+<h1>역할 승인 대기</h1><p>로그인했습니다. 업무 자료 조회에는 로컬 운영자의 역할 승인이 필요합니다.</p>
+<p>신청 부서: {{ user.profile.get_requested_department_display|default:'미기록' }}. 부서를 선택해도 조회 권한이 자동으로 부여되지 않습니다.</p>
+<p>다른 계정으로 테스트하려면 위 로그아웃 버튼을 사용하세요.</p>
+{% endblock %}

@@ -27,7 +27,7 @@ def access(*methods, api=False):
                     return error('unauthenticated', '로그인이 필요합니다.', 401)
                 return redirect(f'/accounts/login/?next={request.path}')
             if not role_for(request.user):
-                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else HttpResponseForbidden('역할 승인이 필요합니다.')
+                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else render(request, 'core/approval_required.html', status=403)
             if request.method not in methods:
                 response = error('method_not_allowed', '허용되지 않은 메서드입니다.', 405)
                 response['Allow'] = ', '.join(methods)

@@ -1,0 +1,5 @@
+{% extends 'core/base.html' %}{% block content %}
+<h1>회원가입</h1><p>부서는 신청 정보입니다. 가입 후 로컬 운영자의 역할 승인이 있어야 업무 자료를 볼 수 있습니다.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>가입하기</button></form>
+<p><a href="{% url 'login' %}">로그인으로 돌아가기</a></p>
+{% endblock %}

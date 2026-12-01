@@ -288,3 +288,42 @@ class AccountingImportTests(TestCase):
         self.make_source()
         self.edit(collide_budget)
         self.assert_rejected_without_rows()
+
+    def normalize_ids_for_all(self):
+        replacements = {'CLM-SYNTH-PAID': 'CLM-2026-H2-099', 'PAY-SYNTH': 'PAY-2026-H2-099',
+            'TXN-SYNTH-PAID': 'TXN-2026-H2-098', 'TXN-SYNTH-PAY': 'TXN-2026-H2-099', 'TXN-SYNTH-INCOME': 'TXN-2026-H2-100'}
+        def change(w):
+            for sheet in w:
+                for row in sheet:
+                    for cell in row:
+                        if isinstance(cell.value, str) and cell.value in replacements:
+                            cell.value = replacements[cell.value]
+        self.edit(change)
+
+    def test_all_scope_extends_existing_snapshot_and_does_not_invent_event_for_edu_schedule(self):
+        self.normalize_ids_for_all()
+        def change(w):
+            w['정산요청'].append(['CLM-2026-H2-997', 'EVT-030', '교육·지식관리부', 4, None, None, '요청'])
+            w['정산요청'].append(['CLM-2026-H2-998', 'EDU-2026-H2-11', '교육·지식관리부', 5, None, None, '요청'])
+        self.edit(change)
+        self.run_import()
+        original = FinanceRecord.objects.get(pk='CLM-2026-H2-002').source_details
+        self.run_import(all_records=True)
+        self.assertEqual(FinanceRecord.objects.count(), 6)
+        self.assertEqual(set(Event.objects.values_list('id', flat=True)), {'EVT-015', 'EVT-030'})
+        record = FinanceRecord.objects.get(pk='CLM-2026-H2-998')
+        self.assertIsNone(record.event_id)
+        self.assertEqual(record.source_details['schedule_id'], 'EDU-2026-H2-11')
+        self.assertEqual(FinanceRecord.objects.get(pk='CLM-2026-H2-002').source_details, original)
+        self.assertIn('신규 객체 0건', self.run_import(all_records=True))
+
+    def test_all_scope_uses_each_original_period_basis_date(self):
+        self.normalize_ids_for_all()
+        def change(w):
+            w['예산']['A9'] = '2026-H1'
+            w['예산']['B9'] = date(2026, 6, 30)
+            w['정산요청'].append(['CLM-2026-H1-001', 'EVT-002', '교육·지식관리부', None, None, None, '요청'])
+        self.edit(change)
+        self.run_import(all_records=True)
+        self.assertEqual(FinanceRecord.objects.get(pk='CLM-2026-H1-001').as_of, date(2026, 6, 30))
+        self.assertEqual(FinanceRecord.objects.get(pk='CLM-2026-H2-002').as_of, date(2026, 11, 26))

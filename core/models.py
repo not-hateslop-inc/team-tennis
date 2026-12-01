@@ -18,7 +18,9 @@ class Role(models.TextChoices):
 
 class Profile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
-    role = models.CharField(max_length=16, choices=Role.choices)
+    # 가입자가 입력한 부서는 권한이 아니다. role은 신뢰된 로컬 승인으로만 부여한다.
+    requested_department = models.CharField(max_length=16, choices=Department.choices, null=True, blank=True)
+    role = models.CharField(max_length=16, choices=Role.choices, null=True, blank=True, default=None)
 
 
 class SourceRecord(models.Model):

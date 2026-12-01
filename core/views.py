@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .document_reading import DocumentReader
 from .models import ActionItem, Event, RecruitmentRecord
 from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for
 
@@ -167,7 +168,8 @@ def document_list(request):
 @access('GET')
 def document_detail(request, document_id):
     document = get_object_or_404(documents_for(request.user), pk=document_id)
-    return render(request, 'core/document_detail.html', {'document': document})
+    reading = DocumentReader(document, documents_for(request.user).only('id', 'title', 'source_reference', 'source_url')).presentation()
+    return render(request, 'core/document_detail.html', {'document': document, 'reading': reading})
 
 
 @access('GET')

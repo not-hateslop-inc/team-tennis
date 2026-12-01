@@ -46,6 +46,11 @@ class Document(SourceRecord):
     department = models.CharField(max_length=16, choices=Department.choices)
     document_date = models.DateField(null=True, blank=True)
     body = models.TextField(null=True, blank=True)
+
+    @property
+    def human_id(self):
+        from .document_reading import human_id
+        return human_id(self)
     # 확인된 연결만 등록. 관계가 미확정이면 비워 둔다.
     events = models.ManyToManyField(Event, related_name='documents', blank=True)
 

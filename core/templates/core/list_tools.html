@@ -1,0 +1,1 @@
+<div class="toolbar"><form class="search" method="get" role="search"><label class="helptext" for="query">자료 검색</label><input id="query" name="q" maxlength="200" value="{{ query }}" placeholder="ID 또는 제목 검색"><button>검색</button>{% if query %}<a href="{{ request.path }}">초기화</a>{% endif %}</form><span class="count">조회 가능 {{ page_obj.paginator.count }}건</span></div>

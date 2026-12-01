@@ -3,6 +3,10 @@ from . import views
 
 urlpatterns = [
     path('', views.event_list, name='event-list'),
+    path('documents/', views.document_list, name='document-list'),
+    path('documents/<str:document_id>/', views.document_detail, name='document-detail'),
+    path('finance/', views.finance_list, name='finance-list'),
+    path('recruitment/', views.recruitment_list, name='recruitment-list'),
     path('events/<str:event_id>/', views.event_detail, name='event-detail'),
     path('finance/<str:record_id>/', views.finance_detail, name='finance-detail'),
     path('recruitment/<str:record_id>/', views.recruitment_detail, name='recruitment-detail'),

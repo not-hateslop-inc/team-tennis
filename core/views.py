@@ -1,6 +1,8 @@
 import json
 from functools import wraps
 
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -27,7 +29,7 @@ def access(*methods, api=False):
                     return error('unauthenticated', '로그인이 필요합니다.', 401)
                 return redirect(f'/accounts/login/?next={request.path}')
             if not role_for(request.user):
-                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else HttpResponseForbidden('역할 승인이 필요합니다.')
+                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else render(request, 'core/approval_required.html', status=403)
             if request.method not in methods:
                 response = error('method_not_allowed', '허용되지 않은 메서드입니다.', 405)
                 response['Allow'] = ', '.join(methods)
@@ -61,20 +63,25 @@ def action_data(action):
 
 
 def finance_data(record):
-    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type')
+    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type', 'source_details')
     return dict({field: getattr(record, field) for field in fields}, **source_fields(record))
 
 
 @access('GET')
 def event_list(request):
-    return render(request, 'core/event_list.html', {'events': Event.objects.order_by('id')})
+    records = Event.objects.order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    page = Paginator(records, 25).get_page(request.GET.get('page'))
+    return render(request, 'core/event_list.html', {'events': page, 'page_obj': page, 'query': query})
 
 
 @access('GET')
 def event_detail(request, event_id):
     event = get_object_or_404(Event, pk=event_id)
     return render(request, 'core/event_detail.html', {
-        'event': event, 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_for(request.user).filter(event=event).order_by('id'),
+        'event': event, 'actions': actions_for(request.user).filter(event=event).order_by('id'), 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_for(request.user).filter(event=event).order_by('id'),
     })
 
 
@@ -89,7 +96,11 @@ def recruitment_detail(request, record_id):
     if not can_view_recruitment(request.user):
         raise Http404
     record = get_object_or_404(RecruitmentRecord, pk=record_id)
-    return render(request, 'core/recruitment_detail.html', {'record': record})
+    try:
+        fields = json.loads(record.detail)
+    except ValueError:
+        fields = None
+    return render(request, 'core/recruitment_detail.html', {'record': record, 'detail_fields': fields if isinstance(fields, dict) else None})
 
 
 @access('GET', api=True)
@@ -142,3 +153,38 @@ def review_action(request, action_id):
     action.review_status = payload['review_status']
     action.save(update_fields=['review_status'])
     return JsonResponse({'data': action_data(action)})
+
+
+@access('GET')
+def document_list(request):
+    records = documents_for(request.user).order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    return render(request, 'core/document_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+
+
+@access('GET')
+def document_detail(request, document_id):
+    document = get_object_or_404(documents_for(request.user), pk=document_id)
+    return render(request, 'core/document_detail.html', {'document': document})
+
+
+@access('GET')
+def finance_list(request):
+    records = finance_for(request.user).order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(budget_id__icontains=query) | Q(source_type__icontains=query))
+    return render(request, 'core/finance_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+
+
+@access('GET')
+def recruitment_list(request):
+    if not can_view_recruitment(request.user):
+        return render(request, 'core/restricted.html', status=403)
+    records = RecruitmentRecord.objects.order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    return render(request, 'core/recruitment_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})

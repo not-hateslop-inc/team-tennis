@@ -54,6 +54,8 @@ class FinanceRecord(SourceRecord):
     amount_krw = models.BigIntegerField(null=True, blank=True)
     budget_id = models.CharField(max_length=100, null=True, blank=True)
     source_type = models.CharField(max_length=100)
+    # 정산/지급의 예산·거래 근거. 별도 금액 행을 만들지 않아 중복 집계를 피한다.
+    source_details = models.JSONField(default=dict, blank=True)
 
 
 class ActionItem(models.Model):

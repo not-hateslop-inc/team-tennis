@@ -70,3 +70,28 @@
 - `/finance/{record_id}/`는 HTML 상세이며 공통 `finance_for`에서 객체를 조회한다. 다른 부서나 없는 ID는 모두 404다. `/recruitment/{record_id}/` HTML 상세는 CEO·운영만 허용하고 다른 역할에는 404다. 채용 JSON API는 추가하지 않았다.
 - 구현된 API의 오류는 JSON이다. CSRF 오류도 JSON 403이며 표준 미들웨어가 뷰보다 먼저 검사하므로 CSRF 토큰 없는 PATCH는 미인증이어도 403일 수 있다. 미인증 GET과 CSRF 검증을 통과한 미인증 변경은 401이다. 정의되지 않은 URL 전체를 위한 JSON 오류 처리기는 추가하지 않았다.
 - 양쪽 작업 영향: 소유자는 공통 QuerySet·역할 검사와 nullable 원본 필드를 유지한다. 팀원은 공통 조회/PATCH를 재사용하고 오류 처리·CSRF·null 표시를 화면에 반영한다. 원본 자료 등록 시 `assigned_role`을 명시하고 `full_clean()`으로 관계를 검증한다. 모델과 사용 예는 [공통 기반 사용법](08-공통-기반-사용법.md)을 참고한다.
+
+
+## 원본 재무 등록에 따른 추가 필드 (2026-12-01)
+
+경로·세션 인증·역할 범위와 기존 필드는 유지한다. 재무 응답에만 `source_details` 객체를 추가하며 기존 가상/수동 행의 기본값은 `{}`다. 공통 행사 응답에는 넣지 않는다. 마이그레이션 `0002`를 양쪽에서 적용한다. 실제 UI·디자인은 팀원 담당이며 이번 변경에 템플릿 수정은 없다.
+
+원본 등록의 `source_type`은 `claim`(정산), `payment`(지급 요청), `transaction`(독립 거래)다. 각각 amount_krw는 요청액·예정액·거래 금액이며 미기록은 null이다. status는 원본 문자열 그대로이며 승인과 지급 완료를 합치지 않는다. 거래에는 원본 상태 열이 없으므로 status=null이다.
+
+`source_details`의 등록 필드는 다음과 같다. 날짜는 YYYY-MM-DD 또는 null, 금액은 원 단위 정수 또는 null이다.
+
+| 필드 | 의미 |
+| --- | --- |
+| source_department | 원본 부서 명칭. 권한용 department는 고정 매핑한 기존 코드 |
+| approved_amount_krw | 원본 승인액. 요청액으로 대신 채우지 않음 |
+| scheduled_payment_date / payment_date | 원본 지급 예정일 / 원본 지급일(거래내역과 대조) |
+| linked_transaction_id | 원본의 연결 거래 ID 또는 null |
+| payment_status | paid / unpaid / null. 원본 상태와 거래 근거로 확인한 기준일 현재의 보조 표시. status를 대체하지 않음 |
+| evidence_reference | 원본 증빙 참조 번호 또는 null. 증빙 본문을 확보했다는 뜻이 아님 |
+| budget | 예산 근거 객체 또는 null: id, department, source_department, amount_krw(편성액), source_reference |
+| transaction | 거래 근거 객체 또는 null: id, department, amount_krw, transaction_date, direction(원본 입금/출금), budget_id, origin_type, origin_id, evidence_reference, source_reference |
+| workbook_sha256 / as_of_reference | 읽은 원본 바이트의 SHA-256 / 기준일을 확인한 원본 행 위치 |
+
+payment_status는 요청의 원본 상태가 `지급 완료`이고 연결 출금 거래를 대조한 경우 paid, `승인`이며 연결 거래·지급일이 없고 거래내역에도 연결 거래가 없는 경우 unpaid, 그 외에는 null이다. 기준일 이후 지급을 추정하지 않는다. 독립 거래는 이 요청 지급 상태를 만들지 않고 transaction.direction과 거래일로 표시한다. 원본 셀 오류·연결 모순·수식 캐시 불일치는 등록 중단 사유다.
+
+양쪽 작업 영향: 소유자는 근거 객체도 허용된 재무 행에서만 반환하고, 팀원은 필요할 때 원본 status와 지급 보조 표시·기준일·승인액을 구분해 화면에 반영한다. `{}`/null을 처리하며 거래·예산 근거를 별도 지출로 더하지 않는다. 정산·지급에 연결된 거래는 별도 재무 행으로 중복 생성하지 않는다. 입금과 요청액·예산을 합산하는 총액은 제공하지 않는다. 등록 방식과 한계는 [재무 원본 등록](09-재무-원본-등록.md)을 따른다.

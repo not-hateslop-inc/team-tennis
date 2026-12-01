@@ -61,7 +61,7 @@ def action_data(action):
 
 
 def finance_data(record):
-    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type')
+    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type', 'source_details')
     return dict({field: getattr(record, field) for field in fields}, **source_fields(record))
 
 

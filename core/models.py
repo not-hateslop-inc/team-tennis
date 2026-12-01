@@ -45,6 +45,7 @@ class Document(SourceRecord):
     title = models.CharField(max_length=300)
     department = models.CharField(max_length=16, choices=Department.choices)
     document_date = models.DateField(null=True, blank=True)
+    body = models.TextField(null=True, blank=True)
     # 확인된 연결만 등록. 관계가 미확정이면 비워 둔다.
     events = models.ManyToManyField(Event, related_name='documents', blank=True)
 
@@ -58,6 +59,14 @@ class FinanceRecord(SourceRecord):
     source_type = models.CharField(max_length=100)
     # 정산/지급의 예산·거래 근거. 별도 금액 행을 만들지 않아 중복 집계를 피한다.
     source_details = models.JSONField(default=dict, blank=True)
+
+    @property
+    def kind_label(self):
+        return {'claim': '정산 요청', 'payment': '지급 요청', 'transaction': '독립 거래', 'demo_claim': '가상 시연'}.get(self.source_type, self.source_type)
+
+    @property
+    def payment_label(self):
+        return {'paid': '지급 완료', 'unpaid': '승인 후 미지급'}.get(self.source_details.get('payment_status'), '미확인')
 
 
 class ActionItem(models.Model):

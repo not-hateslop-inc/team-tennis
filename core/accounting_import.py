@@ -3,6 +3,7 @@ from datetime import date, datetime
 from hashlib import sha256
 from io import BytesIO
 from math import isfinite
+import re
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
@@ -116,7 +117,7 @@ def require_row(table, identifier, sheet):
     return table[identifier]
 
 
-def build_snapshot(path):
+def build_snapshot(path, all_records=False):
     try:
         payload = path.read_bytes()
     except OSError as exc:
@@ -138,19 +139,43 @@ def build_snapshot(path):
         if target.get('관련 일정 ID') != EVENT_ID:
             fail('대표 정산의 관련 일정 ID가 EVT-015와 일치하지 않습니다.')
         text(target.get('예산 ID'), '대표 정산 예산 ID', required=True)
-        provenance = {'workbook_sha256': sha256(payload).hexdigest(), 'as_of_reference': basis.reference}
-        event_fields = {'title': EVENT_ID, 'event_date': None, 'status': None, 'source_url': None,
-                        'source_reference': target.reference + ' (관련 일정 ID)', 'as_of': as_of}
+        events = {}
+
+        def event_for(row, as_of):
+            schedule = text(row.get('관련 일정 ID'), row.reference)
+            if schedule is None or not schedule.startswith('EVT-'):
+                return None
+            if not re.fullmatch(r'EVT-\d+', schedule):
+                fail(f'{row.reference}: 행사 ID 형식이 다릅니다.')
+            events.setdefault(schedule, {'title': schedule, 'event_date': None, 'status': None, 'source_url': None,
+                'source_reference': row.reference + ' (관련 일정 ID)', 'as_of': as_of})
+            return schedule
+
+        def provenance_for(identifier):
+            half = '2026-H2'
+            if all_records:
+                match = re.fullmatch(r'[A-Z]+-(\d{4}-H[12])-\d+', identifier)
+                if not match:
+                    fail(f'{identifier}: 반기를 확인할 수 없는 원본 ID입니다.')
+                half = match.group(1)
+            period = require_row(summary, half, '예산 반기 요약')
+            as_of = day(period.get('기준일'), f'{half} 기준일', required=True)
+            if as_of > CUTOFF:
+                fail('지원 기준일 이후의 회계 스냅샷은 등록하지 않습니다.')
+            return as_of, half, {'workbook_sha256': sha256(payload).hexdigest(), 'as_of_reference': period.reference}
+
         selected = []
         covered_transactions = set()
         for sheet, kind, amount_column, origin_type in (
             ('정산요청', 'claim', '요청액', '정산'), ('지급예정', 'payment', '예정액', '직접 지급'),
         ):
             for identifier, row in tables[sheet].items():
-                if row.get('관련 일정 ID') != EVENT_ID:
+                if not all_records and row.get('관련 일정 ID') != EVENT_ID:
                     continue
+                as_of, half, provenance = provenance_for(identifier)
+                event_id = event_for(row, as_of)
                 department = row.department('요청 부서')
-                budget = budget_data(row.get('예산 ID'), department, tables['예산'])
+                budget = budget_data(row.get('예산 ID'), department, tables['예산'], half)
                 linked = [pair for pair in tables['거래내역'].items()
                           if pair[1].get('원천 ID') == identifier]
                 if len(linked) > 1:
@@ -161,7 +186,7 @@ def build_snapshot(path):
                     if txn_row.get('원천 유형') != origin_type:
                         fail(f'{identifier}: 거래의 원천 유형이 일치하지 않습니다.')
                     txn = transaction_data(txn_id, txn_row, as_of)
-                    if (txn_row.get('관련 일정 ID') != EVENT_ID or txn['department'] != department
+                    if (txn_row.get('관련 일정 ID') != row.get('관련 일정 ID') or txn['department'] != department
                             or txn['budget_id'] != row.get('예산 ID') or txn['direction'] != '출금'):
                         fail(f'{identifier}: 거래의 행사·부서·예산·입출금 관계가 일치하지 않습니다.')
                     covered_transactions.add(txn_id)
@@ -180,20 +205,26 @@ def build_snapshot(path):
                     payment_date=iso(paid_on), linked_transaction_id=linked_id,
                     payment_status='paid' if txn else ('unpaid' if status == '승인' else None),
                     evidence_reference=text(row.get('증빙 참조'), f'{identifier} 증빙 참조'), budget=budget, transaction=txn)
-                selected.append((identifier, record_fields(row, kind, department, amount_column, status, as_of, details)))
+                if row.get('관련 일정 ID') is not None and event_id is None:
+                    details['schedule_id'] = row.get('관련 일정 ID')
+                selected.append((identifier, record_fields(row, kind, department, amount_column, status, as_of, details, event_id)))
         for identifier, row in tables['거래내역'].items():
-            if row.get('관련 일정 ID') != EVENT_ID or identifier in covered_transactions:
+            if (not all_records and row.get('관련 일정 ID') != EVENT_ID) or identifier in covered_transactions:
                 continue
             # 요청을 못 찾은 거래를 독립 거래로 둔갑시키지 않는다.
             if row.get('원천 유형') in ('정산', '직접 지급') or row.get('원천 ID') is not None:
                 fail(f'{identifier}: 원천 요청이 누락되었거나 행사 연결이 다릅니다.')
+            as_of, half, provenance = provenance_for(identifier)
+            event_id = event_for(row, as_of)
             txn = transaction_data(identifier, row, as_of)
             department = txn['department']
-            budget = budget_data(row.get('예산 ID'), department, tables['예산'])
+            budget = budget_data(row.get('예산 ID'), department, tables['예산'], half)
             details = dict(provenance, source_department=row.get('업무 부서'), approved_amount_krw=None,
                 scheduled_payment_date=None, payment_date=None, linked_transaction_id=None, payment_status=None,
                 evidence_reference=txn['evidence_reference'], budget=budget, transaction=txn)
-            selected.append((identifier, record_fields(row, 'transaction', department, '금액', None, as_of, details)))
+            if row.get('관련 일정 ID') is not None and event_id is None:
+                details['schedule_id'] = row.get('관련 일정 ID')
+            selected.append((identifier, record_fields(row, 'transaction', department, '금액', None, as_of, details, event_id)))
         identifiers = [identifier for identifier, fields in selected]
         if len(identifiers) != len(set(identifiers)):
             fail('서로 다른 표의 원본 ID가 충돌합니다.')
@@ -203,7 +234,7 @@ def build_snapshot(path):
                                if fields['source_type'] != 'transaction' and fields['source_details']['transaction'] is not None}
         if (budgets | linked_transactions) & set(identifiers):
             fail('예산·연결 거래의 원본 ID가 기준 재무 행과 충돌합니다.')
-        return event_fields, selected
+        return events, selected
     except (BadZipFile, InvalidFileException, ParseError, KeyError, ValueError, TypeError, IndexError) as exc:
         raise CommandError('회계 XLSX의 표·값·형식을 읽을 수 없습니다. 원본 구조를 확인하세요.') from exc
     finally:
@@ -215,12 +246,12 @@ def iso(value):
     return value.isoformat() if value is not None else None
 
 
-def budget_data(identifier, department, table):
+def budget_data(identifier, department, table, half='2026-H2'):
     identifier = text(identifier, '예산 ID')
     if identifier is None:
         return None
     row = require_row(table, identifier, '예산')
-    if row.department('사용 부서') != department or row.get('반기') != '2026-H2':
+    if row.department('사용 부서') != department or row.get('반기') != half:
         fail(f'{identifier}: 예산의 부서 또는 반기가 일치하지 않습니다.')
     return {'id': identifier, 'department': department, 'source_department': row.get('사용 부서'),
             'amount_krw': money(row.get('편성액'), f'{identifier} 편성액'), 'source_reference': row.reference}
@@ -241,8 +272,8 @@ def transaction_data(identifier, row, as_of):
             'evidence_reference': text(row.get('증빙 참조'), f'{identifier} 증빙 참조'), 'source_reference': row.reference}
 
 
-def record_fields(row, kind, department, amount_column, status, as_of, details):
-    return {'event_id': EVENT_ID, 'department': department, 'amount_krw': money(row.get(amount_column), row.reference),
+def record_fields(row, kind, department, amount_column, status, as_of, details, event_id):
+    return {'event_id': event_id, 'department': department, 'amount_krw': money(row.get(amount_column), row.reference),
             'status': status, 'as_of': as_of, 'budget_id': text(row.get('예산 ID'), row.reference),
             'source_type': kind, 'source_url': None, 'source_reference': row.reference, 'source_details': details}
 
@@ -260,12 +291,12 @@ def create_or_verify(model, identifier, fields):
     return True
 
 
-def import_accounting(path, dry_run=False):
-    event_fields, records = build_snapshot(path)
+def import_accounting(path, dry_run=False, all_records=False):
+    events, records = build_snapshot(path, all_records=all_records)
     try:
         with transaction.atomic():
             # 가상 자료와 실제 스냅샷은 같은 행사에 섞지 않는다.
-            if FinanceRecord.objects.filter(event_id=EVENT_ID, source_type='demo_claim').exists():
+            if FinanceRecord.objects.filter(event_id__in=events, source_type='demo_claim').exists():
                 fail('EVT-015에 가상 재무 자료가 있습니다. 기존 자료를 보존하고 별도 DB를 사용하세요.')
             evidence_ids = {evidence['id'] for _, fields in records
                             for key in ('budget', 'transaction')
@@ -273,7 +304,9 @@ def import_accounting(path, dry_run=False):
             record_ids = {identifier for identifier, _ in records}
             if FinanceRecord.objects.filter(pk__in=evidence_ids - record_ids).exists():
                 fail('예산·거래 근거 ID가 독립 재무 행과 충돌합니다. 중복 집계를 피하기 위해 중단했습니다.')
-            created = int(create_or_verify(Event, EVENT_ID, event_fields))
+            created = 0
+            for event_id, fields in events.items():
+                created += int(create_or_verify(Event, event_id, fields))
             for identifier, fields in records:
                 created += int(create_or_verify(FinanceRecord, identifier, fields))
             if dry_run:

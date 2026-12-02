@@ -38,6 +38,7 @@ class Event(SourceRecord):
     id = models.CharField(primary_key=True, max_length=100)
     title = models.CharField(max_length=300)
     event_date = models.DateField(null=True, blank=True)
+    source_metadata = models.JSONField(default=dict, blank=True)
 
 
 class Document(SourceRecord):
@@ -46,11 +47,23 @@ class Document(SourceRecord):
     department = models.CharField(max_length=16, choices=Department.choices)
     document_date = models.DateField(null=True, blank=True)
     body = models.TextField(null=True, blank=True)
+    source_metadata = models.JSONField(default=dict, blank=True)
 
     @property
     def human_id(self):
         from .document_reading import human_id
         return human_id(self)
+    @property
+    def document_type(self):
+        from .document_reading import split_export
+        value = (self.source_metadata.get('문서 유형') or split_export(self)[0].get('문서 유형', '')).strip()
+        if value:
+            return value
+        # 내보내기의 원본 컬렉션 경로를 근거로 세션을 구분한다.
+        if '/정기 교육 세션/' in (self.source_reference or '').replace('\\', '/'):
+            return '정기 교육 세션'
+        return '미기록'
+
     # 확인된 연결만 등록. 관계가 미확정이면 비워 둔다.
     events = models.ManyToManyField(Event, related_name='documents', blank=True)
 
@@ -129,7 +142,7 @@ class AccountingRow(SourceRecord):
 
     @property
     def date_label(self):
-        return {'budget':'승인일','transaction':'거래일','claim':'사용일','payment':'지급 예정일','policy':'적용 시작일'}.get(self.sheet,'원본 일자')
+        return {'budget':'승인일','transaction':'거래일','claim':'사용일','payment':'실제 지급일','policy':'적용 시작일'}.get(self.sheet,'원본 일자')
 
     @property
     def display_amount(self):

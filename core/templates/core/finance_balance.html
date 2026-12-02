@@ -1,0 +1,4 @@
+{% load workspace %}<section class="panel"><h2>기준일 잔액</h2>
+{% for balance in balances %}{% if forloop.first %}<h3>{{ balance.source.as_of|date:'Y-m-d' }} · {{ balance.source.source_key }}</h3>
+{% if balance.verified %}<dl class="metadata"><dt>지급 완료 반영 잔액</dt><dd class="money"><strong>{{ balance.balance|krw }}</strong></dd><dt>승인된 미지급</dt><dd>{{ balance.unpaid|krw }}</dd><dt>미지급 차감 후 잔액</dt><dd>{{ balance.after_unpaid|krw }}</dd><dt>검토 전 요청</dt><dd>{{ balance.unreviewed|krw }}</dd></dl><p class="muted">원본 기준일의 기초 잔액 + 입금 − 출금입니다. 미지급 차감 후 잔액은 원본의 ‘지급 반영 잔액’이며, 오늘의 은행 잔액·실제 가용자산을 뜻하지 않습니다.</p>{% else %}<p>확인 필요 · {{ balance.reason }}</p>{% endif %}{% endif %}{% empty %}<p class="empty">등록된 반기 잔액 없음</p>{% endfor %}
+</section>

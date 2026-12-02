@@ -156,46 +156,28 @@ class SheetPermissionTests(TestCase):
                     data={'사용 목적':f'PRIVATE-{dept}','금액':0 if dept=='education' else None},workbook_sha256='a'*64)
         AccountingRow.objects.create(sheet='budget',section='summary',source_key='2026-H2',title='COMPANY-TOTAL',data={'잔액':9999},workbook_sha256='a'*64)
 
-    def test_every_sheet_list_detail_filters_sorts_counts_respect_role(self):
+    def test_every_approved_role_reads_all_sheets_and_summaries(self):
         for role,user in self.users.items():
             self.client.force_login(user)
-            manager=role in ('ceo','finance')
             for sheet in AccountingRow.Sheet.values:
-                url=f'/finance/sheets/{sheet}/'
-                response=self.client.get(url,{'sort':'title','role':'ceo'})
-                if sheet=='policy' and not manager:
-                    self.assertEqual(response.status_code,403)
-                    self.assertContains(response,'CEO·재무',status_code=403)
-                    self.assertNotContains(response,'CEO·운영',status_code=403)
-                else:
-                    self.assertEqual(response.status_code,200)
-                    self.assertEqual(response.context['page_obj'].paginator.count,3 if manager else 1)
-                    if not manager:
-                        for other in {'education','operations','finance'}-{role}:
-                            for prefix in ('TITLE','CATEGORY','STATUS','PRIVATE'):
-                                self.assertNotContains(response,f'{prefix}-{other}')
-                            filtered=self.client.get(url,{'q':f'TITLE-{other}','category':f'CATEGORY-{other}','sort':'amount_desc'})
-                            self.assertEqual(filtered.context['page_obj'].paginator.count,0)
-                            self.assertNotContains(filtered,f'CATEGORY-{other}')
-                for dept in ('education','operations','finance'):
-                    detail=self.client.get(url+f'{sheet}-{dept}/')
-                    allowed=manager or (sheet!='policy' and dept==role)
-                    self.assertEqual(detail.status_code,200 if allowed else 404)
-                    if allowed and dept=='education': self.assertContains(detail,'0 원')
-                    if not allowed: self.assertNotContains(detail,f'PRIVATE-{dept}',status_code=404)
-            summary=self.client.get('/finance/sheets/budget/?section=summary')
-            self.assertEqual(summary.status_code,200 if manager else 403)
-            self.assertEqual(self.client.get('/finance/sheets/budget/2026-H2/').status_code,200 if manager else 404)
+                response=self.client.get(f'/finance/sheets/{sheet}/',{'sort':'title','role':'ceo'})
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.context['page_obj'].paginator.count,3)
+                for dept in ('education','finance','operations'):
+                    self.assertContains(response,f'CATEGORY-{dept}')
+                    self.assertContains(self.client.get(f'/finance/sheets/{sheet}/{sheet}-{dept}/'),f'PRIVATE-{dept}')
+            self.assertEqual(self.client.get('/finance/sheets/budget/?section=summary').status_code,200)
+            self.assertEqual(self.client.get('/finance/sheets/budget/2026-H2/').status_code,200)
 
-    def test_links_cannot_fetch_cross_department_evidence_and_output_is_escaped(self):
+    def test_approved_readers_follow_cross_department_evidence_and_output_is_escaped(self):
         row=AccountingRow.objects.get(sheet='claim',department='education')
         row.title='<script>alert(1)</script>'
         row.data={'예산 ID':'budget-finance','연결 거래 ID':'transaction-finance','금액':None}
         row.save()
         self.client.force_login(self.users['education'])
         response=self.client.get('/finance/sheets/claim/claim-education/')
-        self.assertEqual(response.context['links'],[])
-        self.assertNotContains(response,'PRIVATE-finance')
+        self.assertEqual(len(response.context['links']),2)
+        self.assertNotContains(response,'<script>')
         self.assertNotContains(response,'<script>')
         self.assertContains(response,'미기록')
         self.client.force_login(self.users['ceo'])

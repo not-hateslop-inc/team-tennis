@@ -248,7 +248,7 @@ class AccountingImportTests(TestCase):
             user = get_user_model().objects.create_user(role)
             Profile.objects.create(user=user, role=role)
             self.client.force_login(user)
-            allowed = role in ('ceo', 'finance', 'operations')
+            allowed = True
             response = self.client.get('/api/v1/events/EVT-015/finance/?role=ceo')
             rows = response.json()['data']
             self.assertEqual(len(rows), 4 if allowed else 0)

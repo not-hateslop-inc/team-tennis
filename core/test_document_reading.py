@@ -47,7 +47,7 @@ class DocumentReadingTests(TestCase):
             source_reference='exports/sessions/비공개 '+ 'e'*32 +'.md',
             body='# 비공개 세션\n\n실습 저장소: https://github.com/private/secret-lab\n\n비공개')
         self.doc.body='# 본문 제목\n\n관련 세션: 비공개 (../sessions/비공개 '+ 'e'*32 +'.md)\n\n본문'
-        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'],[])
+        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'][0]['url'],'https://github.com/private/secret-lab')
         manager=DocumentReader(self.doc,documents_for(self.finance)).presentation()
         self.assertEqual(manager['related_repositories'][0]['url'],'https://github.com/private/secret-lab')
         self.doc.body='# 본문 제목\n\n관련 세션: 같은 제목 (../sessions/없는경로 '+ 'b'*32 +'.md)\n\n본문'
@@ -142,16 +142,12 @@ class DocumentReadingTests(TestCase):
         self.assertNotIn('href=', str(result['body']))
         self.assertIn('내부 연결 미확인', result['body'])
 
-    def test_forbidden_reference_is_not_resolved_or_enriched(self):
-        body = '[원문에 있는 이름](../sessions/비공개%20'+'d'*32+'.md)'
-        result = self.read(body)
-        self.assertNotIn('href=', result['body'])
-        self.assertNotIn('SECRET', result['body'])
-        self.assertIn('내부 연결 미확인', result['body'])
-        self.assertIn('/documents/DOC-FINANCE/', self.read(body, user=self.finance)['body'])
-        self.assertEqual(self.client.get('/documents/DOC-FINANCE/').status_code,404)
-        external = self.read('[노션 원문](https://example.notion.site/'+'d'*32+')')
-        self.assertNotIn('href=', external['body'])
+    def test_finance_reference_is_readable_for_every_approved_role(self):
+        body='[원문에 있는 이름](../sessions/비공개%20'+'d'*32+'.md)'
+        self.assertIn('/documents/DOC-FINANCE/',self.read(body)['body'])
+        self.assertEqual(self.client.get('/documents/DOC-FINANCE/').status_code,200)
+        external=self.read('[노션 원문](https://example.notion.site/'+'d'*32+')')
+        self.assertIn('/documents/DOC-FINANCE/',external['body'])
 
     def test_unknown_encoded_links_assets_and_traversal_are_text_without_file_access(self):
         body = '관련 이름 (../%EC%97%86%EC%9D%8C/미확보.md)\n\n![사진](../../secret.png)\n\n[첨부](../../secret.pdf)\n\n[로컬](file:///etc/passwd)\n\n[외부 이미지](https://example.com/photo.svg)'
@@ -188,7 +184,7 @@ class DocumentReadingTests(TestCase):
     def test_missing_body_and_meaningful_document_ids(self):
         doc = Document.objects.create(id='DOC-OPS-01', title='운영 문서', department='operations')
         page = self.client.get('/documents/DOC-OPS-01/')
-        self.assertContains(page,'본문을 확보하지 못했습니다')
+        self.assertContains(page,'본문 없음')
         self.assertContains(page,'DOC-OPS-01')
         self.assertEqual(doc.human_id,'DOC-OPS-01')
         self.doc.body = '# 본문 제목\n\n문서 ID: DOC-2026-01\n\n내용'

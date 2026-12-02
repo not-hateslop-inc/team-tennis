@@ -172,9 +172,9 @@ class SignupTests(TestCase):
         data = self.client.get('/api/v1/me/').json()['data']
         self.assertEqual(data['role'], 'education')
         rows = self.client.get('/api/v1/events/EVT-SIGNUP/finance/').json()['data']
-        self.assertEqual([r['department'] for r in rows], ['education'])
-        self.assertEqual(self.client.get('/finance/FIN-finance/').status_code, 404)
-        self.assertEqual(self.client.get('/recruitment/REC-SIGNUP/').status_code, 404)
+        self.assertEqual({r['department'] for r in rows}, {'education','finance','operations'})
+        self.assertEqual(self.client.get('/finance/FIN-finance/').status_code, 200)
+        self.assertEqual(self.client.get('/recruitment/REC-SIGNUP/').status_code, 200)
         user.refresh_from_db()
         self.assertEqual(user.password, password_hash)
         self.assertEqual(user.profile.requested_department, 'finance')

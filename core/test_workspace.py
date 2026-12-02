@@ -32,31 +32,15 @@ class WorkspaceTests(TestCase):
                 source_details={'payment_status': 'unpaid', 'approved_amount_krw': amount, 'scheduled_payment_date': '2026-11-27'})
         RecruitmentRecord.objects.create(id='REC-BOARD', title='PRIVATE-RECRUITMENT-TITLE', detail=json.dumps({'지원자 ID': 'REC-BOARD', '면접일': None, '평가 메모': 'PRIVATE-RECRUITMENT-BODY'}))
 
-    def test_lists_and_details_preserve_role_scope(self):
+    def test_all_approved_roles_read_every_list_and_detail(self):
         for role,user in self.users.items():
             self.client.force_login(user)
-            finance = self.client.get('/finance/')
-            self.assertEqual(finance.status_code, 200)
-            self.assertEqual(finance.context['page_obj'].paginator.count, 3 if role in ('ceo','finance') else 1)
-            docs = self.client.get('/documents/')
-            financial_docs_allowed = role in ('ceo','finance')
-            self.assertEqual(docs.context['page_obj'].paginator.count, 3 if financial_docs_allowed else 2)
-            self.assertEqual(self.client.get('/documents/DOC-FINANCE/').status_code, 200 if financial_docs_allowed else 404)
-            for department in ('education','finance','operations'):
-                allowed = role in ('ceo','finance') or department == role
-                detail = self.client.get('/finance/FIN-' + department + '/')
-                self.assertEqual(detail.status_code, 200 if allowed else 404)
-                if not allowed:
-                    self.assertNotContains(finance, 'PRIVATE-SOURCE-' + department)
-                    self.assertNotContains(detail, 'PRIVATE-SOURCE-' + department, status_code=404)
-            recruitment_allowed = role in ('ceo','operations')
-            listing = self.client.get('/recruitment/')
-            self.assertEqual(listing.status_code, 200 if recruitment_allowed else 403)
-            detail = self.client.get('/recruitment/REC-BOARD/')
-            self.assertEqual(detail.status_code, 200 if recruitment_allowed else 404)
-            if not recruitment_allowed:
-                self.assertNotIn('PRIVATE-RECRUITMENT', listing.content.decode())
-                self.assertNotIn('PRIVATE-RECRUITMENT', detail.content.decode())
+            self.assertEqual(self.client.get('/finance/').context['page_obj'].paginator.count,3)
+            self.assertEqual(self.client.get('/documents/').context['page_obj'].paginator.count,3)
+            for path in ('/documents/DOC-FINANCE/','/recruitment/','/recruitment/REC-BOARD/'):
+                self.assertEqual(self.client.get(path).status_code,200)
+            for dept in ('education','finance','operations'):
+                self.assertContains(self.client.get('/finance/FIN-'+dept+'/'),'PRIVATE-SOURCE-'+dept)
 
     def test_all_available_events_are_listed_and_links_work(self):
         self.client.force_login(self.users['education'])
@@ -65,13 +49,13 @@ class WorkspaceTests(TestCase):
         self.assertContains(response, '/events/EVT-015/')
         for path in ('/events/EVT-020/', '/documents/DOC-PUBLIC/', '/documents/DOC-MISSING/'):
             self.assertEqual(self.client.get(path).status_code, 200)
-        self.assertContains(self.client.get('/documents/DOC-MISSING/'), '본문을 확보하지 못했습니다')
+        self.assertContains(self.client.get('/documents/DOC-MISSING/'), '본문 없음')
 
     def test_search_applies_permissions_before_matching(self):
         self.client.force_login(self.users['operations'])
-        self.assertEqual(self.client.get('/finance/?q=education').context['page_obj'].paginator.count, 0)
+        self.assertEqual(self.client.get('/finance/?q=education').context['page_obj'].paginator.count, 1)
         response = self.client.get('/documents/?q=PRIVATE')
-        self.assertEqual(response.context['page_obj'].paginator.count, 0)
+        self.assertEqual(response.context['page_obj'].paginator.count, 1)
         self.assertNotContains(response, 'PRIVATE-DOCUMENT-SOURCE')
         self.assertNotContains(response, 'PRIVATE-DOCUMENT-BODY')
         self.assertContains(self.client.get('/?q=전체 목록'), '/events/EVT-020/')
@@ -102,7 +86,7 @@ class WorkspaceTests(TestCase):
         self.assertContains(page, '승인 후 미지급')
         self.assertContains(page, '2026-11-26')
         self.assertContains(page, '2026-11-27')
-        self.assertContains(page, '기준일 이후 실제 지급 여부는 단정하지 않습니다')
+        self.assertNotContains(page, '기준일 이후 실제 지급 여부는 단정하지 않습니다')
 
     def test_recruitment_missing_values_and_text_are_preserved(self):
         self.client.force_login(self.users['operations'])

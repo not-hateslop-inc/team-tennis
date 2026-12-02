@@ -5,7 +5,7 @@
   <div class="hero-copy">
     <p class="eyebrow"><span class="signal" aria-hidden="true"></span> 행사 아카이브</p>
     <h1 id="login-title">로그인</h1>
-    <p class="hero-description">로그인하면 배정된 역할에 맞는 업무 정보를 볼 수 있습니다.</p>
+    <p class="hero-description">로그인과 역할 승인 후 전체 업무 자료를 조회할 수 있습니다.</p>
     <form method="post" class="login-form">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
       {% if form.errors %}<p class="feedback error" role="alert">계정 정보가 일치하지 않거나 사용할 수 없는 계정입니다.</p>{% endif %}
       <label for="{{ form.username.id_for_label }}">아이디</label>{{ form.username }}

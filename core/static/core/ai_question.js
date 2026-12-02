@@ -1,0 +1,59 @@
+(() => {
+  const form=document.querySelector('#ai-question');
+  if (!form) return;
+  const status=document.querySelector('#ai-status'), result=document.querySelector('#ai-result');
+  const button=form.querySelector('button[type="submit"]');
+  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text ?? '미기록';return el;};
+  const link=(href,label,internal=false)=>{
+    if (typeof href!=='string' || /[\x00-\x20\\]/.test(href)) return make('span',label+' · 링크 미확인');
+    try {
+      const url=new URL(href,location.origin);
+      if (url.username || url.password || (internal ?
+        (!href.startsWith('/') || href.startsWith('//') || url.origin!==location.origin || !/^\/(documents|finance)\//.test(url.pathname)) :
+        !['http:','https:'].includes(url.protocol))) throw new Error();
+      const a=make('a',label);a.href=url.href;a.rel='noopener noreferrer';return a;
+    } catch {return make('span',label+' · 링크 미확인');}
+  };
+  let busy=false;
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();if (busy || !form.reportValidity()) return;
+    const question=form.elements.question.value.trim();if (!question) {status.textContent='질문을 입력해 주세요.';return;}
+    busy=true;button.disabled=true;result.hidden=true;result.setAttribute('aria-busy','true');
+    status.dataset.state='loading';status.textContent='자료를 확인하고 있습니다…';
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),30000);
+    try {
+      const payload={question};if (form.elements.document_id.value) payload.document_id=form.elements.document_id.value;
+      const response=await fetch(form.dataset.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-CSRFToken':form.elements.csrfmiddlewaretoken.value},
+        body:JSON.stringify(payload),signal:controller.signal});
+      if (!response.ok) {
+        const messages={400:'질문과 문서 선택을 확인해 주세요.',401:'다시 로그인해 주세요.',403:'로그인 승인 또는 보안 토큰을 확인하고 새로고침해 주세요.',429:'분당 질문 한도입니다. 잠시 후 다시 질문해 주세요.'};
+        throw new Error(messages[response.status] || '응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      const {data}=await response.json();
+      if (!data || !['answered','no_evidence','unavailable'].includes(data.status) || typeof data.answer!=='string' || !Array.isArray(data.sources)) throw new Error('응답 형식을 확인하지 못했습니다.');
+      status.dataset.state=data.status;
+      status.textContent={answered:'답변을 확인했습니다.',no_evidence:'확보된 자료에서 근거를 찾지 못했습니다.',unavailable:'AI 응답을 사용할 수 없습니다. 아래 원문 근거를 확인해 주세요.'}[data.status];
+      document.querySelector('#ai-answer').textContent=data.answer;
+      const quotes=document.querySelector('#ai-quotes');quotes.replaceChildren();
+      for (const [key,label] of Object.entries({main:'주요 내용',questions:'명시된 질문',actions:'명시된 후속 행동'})) {
+        const items=data.sections?.[key];if (!Array.isArray(items) || !items.length) continue;
+        quotes.append(make('h3',label));
+        for (const item of items) {const quote=make('blockquote',item.quote);const src=data.sources.find(s=>s.id===item.source_id);if(src)quote.append(make('br',''),link(src.href,'출처: '+src.title,true));quotes.append(quote);}
+      }
+      const warnings=document.querySelector('#ai-warnings');warnings.replaceChildren();
+      for (const warning of data.warnings || []) warnings.append(make('li',warning));
+      const sources=document.querySelector('#ai-sources');sources.replaceChildren();
+      if (!data.sources.length) sources.append(make('p','표시할 출처가 없습니다.'));
+      for (const source of data.sources) {
+        const article=make('article','');article.append(make('h3',source.title),
+          make('p',`원본 상태 ${source.status ?? '미기록'} · 작성일 ${source.document_date ?? '미기록'} · 기준일 ${source.as_of ?? '미기록'}`),
+          link(source.href,'자료 상세',true),make('span',' · '),link(source.source_url,'원본 출처'));
+        if (source.source_reference) article.append(make('p',source.source_reference));
+        const details=make('details','');details.append(make('summary','근거 원문 보기'),make('pre',source.text));article.append(details);sources.append(article);
+      }
+      result.hidden=false;
+    } catch (error) {status.dataset.state='error';status.textContent=error.name==='AbortError'?'응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.':error.message || '연결에 실패했습니다.';}
+    finally {clearTimeout(timer);busy=false;button.disabled=false;result.setAttribute('aria-busy','false');}
+  });
+})();

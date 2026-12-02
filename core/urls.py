@@ -10,6 +10,7 @@ urlpatterns = [
     path('finance/sheets/<str:sheet>/<str:source_key>/', finance_sheets.sheet_detail, name='accounting-detail'),
     path('recruitment/', views.recruitment_list, name='recruitment-list'),
     path('events/<str:event_id>/', views.event_detail, name='event-detail'),
+    path('events/<str:event_id>/actions/<int:action_id>/', views.review_action_form, name='review-action-form'),
     path('finance/<str:record_id>/', views.finance_detail, name='finance-detail'),
     path('recruitment/<str:record_id>/', views.recruitment_detail, name='recruitment-detail'),
     path('api/v1/me/', views.me),

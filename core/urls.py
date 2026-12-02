@@ -1,7 +1,9 @@
 from django.urls import path
 from . import views, finance_sheets
+from .ai_views import ask_api
 
 urlpatterns = [
+    path('api/v1/ai/ask/', ask_api, name='ai-ask'),
     path('', views.event_list, name='event-list'),
     path('documents/', views.document_list, name='document-list'),
     path('documents/<str:document_id>/', views.document_detail, name='document-detail'),

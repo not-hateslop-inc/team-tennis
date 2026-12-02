@@ -1,0 +1,218 @@
+import json
+from functools import wraps
+
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q, OuterRef, Subquery
+from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .document_reading import DocumentReader
+from .models import ActionItem, Event, RecruitmentRecord
+from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for, accounting_rows_for
+
+
+def error(code, message, status):
+    return JsonResponse({'error': {'code': code, 'message': message}}, status=status)
+
+
+def csrf_failure(request, reason=''):
+    if request.path.startswith('/api/'):
+        return error('forbidden', 'CSRF 검증에 실패했습니다.', 403)
+    return HttpResponseForbidden('CSRF 검증에 실패했습니다.')
+
+
+def access(*methods, api=False):
+    def decorate(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                if api:
+                    return error('unauthenticated', '로그인이 필요합니다.', 401)
+                return redirect(f'/accounts/login/?next={request.path}')
+            if not role_for(request.user):
+                return error('forbidden', '역할 승인이 필요합니다.', 403) if api else render(request, 'core/approval_required.html', status=403)
+            if request.method not in methods:
+                response = error('method_not_allowed', '허용되지 않은 메서드입니다.', 405)
+                response['Allow'] = ', '.join(methods)
+                return response
+            try:
+                return view(request, *args, **kwargs)
+            except Http404:
+                if api:
+                    return error('not_found', '대상을 찾을 수 없습니다.', 404)
+                raise
+        return wrapped
+    return decorate
+
+
+def source_fields(record):
+    return {field: getattr(record, field) for field in ('status', 'source_url', 'source_reference', 'as_of')}
+
+
+def event_data(event):
+    return dict(id=event.pk, title=event.title, event_date=event.event_date, **source_fields(event))
+
+
+def document_data(document):
+    return dict(id=document.pk, title=document.title, department=document.department,
+                document_date=document.document_date, **source_fields(document))
+
+
+def action_data(action):
+    fields = ('id', 'event_id', 'description', 'assignee_id', 'source_document_id', 'source_excerpt', 'review_status')
+    return {field: getattr(action, field) for field in fields}
+
+
+def finance_data(record):
+    fields = ('id', 'event_id', 'department', 'amount_krw', 'budget_id', 'source_type', 'source_details')
+    return dict({field: getattr(record, field) for field in fields}, **source_fields(record))
+
+
+@access('GET')
+def event_list(request):
+    records = Event.objects.order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    page = Paginator(records, 25).get_page(request.GET.get('page'))
+    return render(request, 'core/event_list.html', {'events': page, 'page_obj': page, 'query': query})
+
+
+@access('GET')
+def event_detail(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    actions = list(actions_for(request.user).filter(event=event).select_related('assignee', 'source_document').order_by('id'))
+    return render(request, 'core/event_detail.html', {
+        'event': event, 'actions': actions, 'editable_action_ids': {action.pk for action in actions if can_review(request.user, action)},
+        'unreviewed_count': sum(action.review_status == ActionItem.ReviewStatus.UNREVIEWED for action in actions),
+        'confirmed_count': sum(action.review_status == ActionItem.ReviewStatus.CONFIRMED for action in actions),
+        'statuses': ActionItem.ReviewStatus.choices,
+        'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by('id'),
+    })
+
+
+@access('POST')
+def review_action_form(request, event_id, action_id):
+    action = get_object_or_404(actions_for(request.user), pk=action_id, event_id=event_id)
+    if not can_review(request.user, action):
+        return HttpResponseForbidden('담당 사용자와 역할이 일치해야 합니다.')
+    status = request.POST.get('review_status')
+    if status not in ActionItem.ReviewStatus.values:
+        messages.error(request, '올바른 검토 상태를 선택하세요.')
+    else:
+        action.review_status = status
+        action.save(update_fields=['review_status'])
+        messages.success(request, '검토 상태를 저장했습니다.')
+    return redirect('event-detail', event_id=event_id)
+
+
+@access('GET')
+def finance_detail(request, record_id):
+    record = get_object_or_404(finance_titles(request.user), pk=record_id)
+    return render(request, 'core/finance_detail.html', {'record': record})
+
+
+@access('GET')
+def recruitment_detail(request, record_id):
+    if not can_view_recruitment(request.user):
+        raise Http404
+    record = get_object_or_404(RecruitmentRecord, pk=record_id)
+    try:
+        fields = json.loads(record.detail)
+    except ValueError:
+        fields = None
+    return render(request, 'core/recruitment_detail.html', {'record': record, 'detail_fields': fields if isinstance(fields, dict) else None})
+
+
+@access('GET', api=True)
+def me(request):
+    user = request.user
+    return JsonResponse({'data': {'id': user.pk, 'display_name': user.get_full_name() or user.username, 'role': role_for(user)}})
+
+
+@access('GET', api=True)
+def events_api(request):
+    return JsonResponse({'data': [event_data(event) for event in Event.objects.order_by('id')]})
+
+
+@access('GET', api=True)
+def event_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    data = event_data(event)
+    data['documents'] = [document_data(doc) for doc in documents_for(request.user).filter(events=event).order_by('id')]
+    data['actions'] = [action_data(action) for action in actions_for(request.user).filter(event=event).order_by('id')]
+    return JsonResponse({'data': data})
+
+
+@access('GET', api=True)
+def finance_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    records = finance_for(request.user).filter(event=event).order_by('id')
+    return JsonResponse({'data': [finance_data(record) for record in records]})
+
+
+@access('GET', api=True)
+def actions_api(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    return JsonResponse({'data': [action_data(action) for action in actions_for(request.user).filter(event=event).order_by('id')]})
+
+
+@access('PATCH', api=True)
+def review_action(request, action_id):
+    action = get_object_or_404(actions_for(request.user), pk=action_id)
+    if not can_review(request.user, action):
+        return error('forbidden', '담당 사용자와 역할이 일치해야 합니다.', 403)
+    if request.content_type != 'application/json':
+        return error('invalid_input', 'JSON 본문이 필요합니다.', 400)
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        return error('invalid_input', '올바른 JSON이 필요합니다.', 400)
+    if (not isinstance(payload, dict) or set(payload) != {'review_status'}
+            or payload['review_status'] not in ActionItem.ReviewStatus.values):
+        return error('invalid_input', '검토 상태만 허용됩니다.', 400)
+    action.review_status = payload['review_status']
+    action.save(update_fields=['review_status'])
+    return JsonResponse({'data': action_data(action)})
+
+
+@access('GET')
+def document_list(request):
+    records = documents_for(request.user).order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    return render(request, 'core/document_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+
+
+@access('GET')
+def document_detail(request, document_id):
+    document = get_object_or_404(documents_for(request.user), pk=document_id)
+    reading = DocumentReader(document, documents_for(request.user).only('id', 'title', 'body', 'source_reference', 'source_url')).presentation()
+    return render(request, 'core/document_detail.html', {'document': document, 'reading': reading})
+
+
+@access('GET')
+def finance_list(request):
+    records = finance_titles(request.user).order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(display_title__icontains=query) | Q(id__icontains=query) | Q(budget_id__icontains=query) | Q(source_type__icontains=query))
+    return render(request, 'core/finance_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+
+
+def finance_titles(user):
+    titles = accounting_rows_for(user).filter(source_key=OuterRef('pk'),sheet=OuterRef('source_type')).values('title')[:1]
+    return finance_for(user).annotate(display_title=Subquery(titles))
+
+
+@access('GET')
+def recruitment_list(request):
+    if not can_view_recruitment(request.user):
+        return render(request, 'core/restricted.html', status=403)
+    records = RecruitmentRecord.objects.order_by('id')
+    query = request.GET.get('q', '')[:200].strip()
+    if query:
+        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
+    return render(request, 'core/recruitment_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})

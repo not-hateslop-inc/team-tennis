@@ -1,0 +1,18 @@
+/* 팀원 아카이브 디자인을 기존 자료실의 화면 구조에 적용한다. */
+:root{--ink:#f6f0ff;--muted:#c6bcd3;--line:#493c59;--paper:#1a1424;--green:#d6bbff;--bg:#110e17}
+body{background:var(--bg);color:var(--ink)}
+a{color:#dfc9ff}a:hover{color:#fff}
+.topbar{background:#1a1424;border-color:var(--line)}
+.brand{color:var(--ink);font-family:var(--mono);font-weight:800}.brand-dot,.brand-mark{color:#c9a7ff}
+.account button{background:#2c2039;color:var(--ink)}
+.sidebar{border-color:var(--line)}.sidebar a.active{background:#3e2d54;color:#fff}.locked{color:#b9a9c9}
+.panel,.table-wrap,.auth-card{background:#1a1424;border-color:var(--line);color:var(--ink)}
+.notice{background:#2c2039;color:#f1e8ff;border-color:#c9a7ff}.notice.warning{background:#493b2c;color:#fff0d9}
+th{background:#2a2036;color:#ece0ff}td,th,ul.clean li{border-color:var(--line)}tbody tr:hover{background:#292035}
+.badge{background:#392b48;color:#f6f0ff}.badge.paid{background:#254936;color:#e3f9ea}.badge.unpaid{background:#59451e;color:#fff2d2}
+button,.button{background:#c9a7ff;color:#221039}button:hover,.button:hover{background:#e1cfff;color:#221039}
+input,select{background:#20182a;color:var(--ink);border-color:#69597b}
+.hero{margin-top:20px}.hero h1{overflow-wrap:anywhere}.hero-copy p{line-height:1.6}.summary{margin-bottom:24px}
+.section{margin:36px 0}.section-header a{color:#e1ccff}.action-meta{color:var(--muted);font-size:.85rem;margin-top:8px}.action-row h3{font-size:1rem}.review-form select{color:var(--ink);background:#20182a}.login-signup{margin-top:18px}
+.document-reader code{background:#342641;color:#f6f0ff}.document-reader pre{background:#0d0a12}.document-reader blockquote{background:#2c2039;color:#eadff5}.document-reader table th{background:#2a2036}
+.errorlist{background:#5c2936;color:#fff}.helptext,.footer-note{color:var(--muted)}.source-trace{border-color:var(--line)}

@@ -1,0 +1,1 @@
+<dl class="metadata"><dt>원본 상태</dt><dd>{{ record.status|default_if_none:'미기록' }}</dd><dt>자료 기준일</dt><dd>{{ record.as_of|date:'Y-m-d'|default:'미기록' }}</dd><dt>출처</dt><dd>{{ record.source_reference|default_if_none:'미기록' }}{% if record.source_url %}<br>{{ record.source_url }}{% endif %}</dd></dl>

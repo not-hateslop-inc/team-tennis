@@ -3,11 +3,13 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q, OuterRef, Subquery
+from django.db.models import Q, OuterRef, Subquery, Case, When, F, DateField
+from django.db.models.functions import Cast
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .document_reading import DocumentReader
+from .finance_balance import balance_summaries
 from .models import ActionItem, Event, RecruitmentRecord
 from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for, accounting_rows_for
 
@@ -88,7 +90,7 @@ def event_detail(request, event_id):
         'unreviewed_count': sum(action.review_status == ActionItem.ReviewStatus.UNREVIEWED for action in actions),
         'confirmed_count': sum(action.review_status == ActionItem.ReviewStatus.CONFIRMED for action in actions),
         'statuses': ActionItem.ReviewStatus.choices,
-        'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by('id'),
+        'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by(F('activity_date').desc(nulls_last=True),'id'),
     })
 
 
@@ -148,7 +150,7 @@ def event_api(request, event_id):
 @access('GET', api=True)
 def finance_api(request, event_id):
     event = get_object_or_404(Event, pk=event_id)
-    records = finance_for(request.user).filter(event=event).order_by('id')
+    records = finance_titles(request.user).filter(event=event).order_by(F('activity_date').desc(nulls_last=True),'id')
     return JsonResponse({'data': [finance_data(record) for record in records]})
 
 
@@ -195,16 +197,26 @@ def document_detail(request, document_id):
 
 @access('GET')
 def finance_list(request):
-    records = finance_titles(request.user).order_by('id')
+    sorts={'date_desc':(F('activity_date').desc(nulls_last=True),'id'),
+           'date_asc':(F('activity_date').asc(nulls_last=True),'id'),
+           'title':('display_title','id'),'amount_desc':(F('amount_krw').desc(nulls_last=True),'id')}
+    sort=request.GET.get('sort','date_desc')
+    if sort not in sorts: sort='date_desc'
+    records = finance_titles(request.user).order_by(*sorts[sort])
     query = request.GET.get('q', '')[:200].strip()
     if query:
         records = records.filter(Q(display_title__icontains=query) | Q(id__icontains=query) | Q(budget_id__icontains=query) | Q(source_type__icontains=query))
-    return render(request, 'core/finance_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+    params=request.GET.copy()
+    params.pop('page',None)
+    return render(request, 'core/finance_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query,
+        'sort':sort,'filter_query':params.urlencode(),'balances':balance_summaries(request.user)})
 
 
 def finance_titles(user):
-    titles = accounting_rows_for(user).filter(source_key=OuterRef('pk'),sheet=OuterRef('source_type')).values('title')[:1]
-    return finance_for(user).annotate(display_title=Subquery(titles))
+    source = accounting_rows_for(user).filter(source_key=OuterRef('pk'),sheet=OuterRef('source_type'))
+    return finance_for(user).annotate(display_title=Subquery(source.values('title')[:1]),
+        activity_date=Case(When(source_type='payment',then=Cast('source_details__payment_date',DateField())),
+                           default=Subquery(source.values('record_date')[:1]),output_field=DateField()))
 
 
 @access('GET')

@@ -116,6 +116,13 @@ class Command(BaseCommand):
                 'status':row['status'],'source_url':source_url(row['source_url']),
                 'source_reference':reference+'#documents/'+key,'as_of':None,'body':body,
                 'source_metadata':dict(metadata,importer=IMPORTER,snapshot_sha256=digest)}
+            existing=Document.objects.filter(pk=key).first()
+            completion=existing.source_metadata.get('body_completion') if existing else None
+            if completion and body is None:
+                if sha256((existing.body or '').encode()).hexdigest()!=completion['body_sha256']:
+                    raise CommandError('추가 등록한 본문이 변경됐습니다.')
+                fields.update(body=existing.body,source_url=completion['source_url'],
+                    source_metadata=dict(fields['source_metadata'],body_completion=completion))
             create_or_verify(Document,key,fields)
             document=Document.objects.get(pk=key)
             for event_id in row['event_ids']:

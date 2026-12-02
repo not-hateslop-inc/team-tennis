@@ -129,3 +129,67 @@ class EventMaterialsTests(TestCase):
         self.assertEqual(self.client.patch(f'/api/v1/actions/{action.pk}/',data=json.dumps({'review_status':'confirmed'}),content_type='application/json').status_code,403)
         self.client.force_login(self.user)
         self.assertEqual(self.client.patch(f'/api/v1/actions/{action.pk}/',data=json.dumps({'review_status':'confirmed'}),content_type='application/json').status_code,200)
+
+
+class CompletionTests(TestCase):
+    write=EventMaterialsTests.write
+    run_import=EventMaterialsTests.run_import
+
+    def setUp(self):
+        EventMaterialsTests.setUp(self)
+        self.payload['documents'][0]['body']=None
+        self.payload['links']=[];self.payload['actions']=[]
+        self.write();self.run_import()
+        self.completion=Path(self.temp.name)/'completion.json'
+        self.extra={'version':1,'documents':[{'id':'OPS-SYNTH','title':'원본 회고','notion_id':'a'*32,
+            'source_url':'https://example.notion.site/'+('a'*32),
+            'body':'문서 ID: OPS-SYNTH · 담당: 운영 담당\n\n## 회고\n\n| 항목 | 값 |\n| --- | --- |\n| 상태 | 미기록 |'}],
+            'events':[],'links':[]}
+
+    def complete(self,**kwargs):
+        self.completion.write_text(json.dumps(self.extra,ensure_ascii=False),encoding='utf-8')
+        call_command('complete_event_materials',source=self.completion,stdout=StringIO(),**kwargs)
+
+    def test_fill_rerun_original_import_and_review_preservation(self):
+        doc=Document.objects.get(pk='OPS-SYNTH')
+        action=ActionItem.objects.create(event_id='EVT-015',source_document=doc,description='기존 검토',
+            source_excerpt='기존 근거',assigned_role='operations',assignee=self.user,review_status='dismissed')
+        before=list(ActionItem.objects.values())
+        self.complete(dry_run=True);doc.refresh_from_db();self.assertIsNone(doc.body)
+        self.complete();self.complete();self.run_import()
+        doc.refresh_from_db()
+        self.assertEqual(doc.body,self.extra['documents'][0]['body'])
+        self.assertEqual(doc.source_metadata['문서 유형'],'회고')
+        self.assertEqual(list(ActionItem.objects.values()),before)
+        self.assertEqual(list(FinanceRecord.objects.order_by('pk').values()),self.original_finance)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get('/documents/OPS-SYNTH/'),'<table>')
+
+    def test_wrong_page_missing_target_changed_body_and_duplicates_roll_back(self):
+        original=deepcopy(self.extra)
+        mutations=[lambda p:p['documents'][0].update(notion_id='b'*32),
+            lambda p:p['documents'][0].update(source_url='javascript:alert(1)'),
+            lambda p:p['documents'].append(deepcopy(p['documents'][0])),
+            lambda p:p.update(links=[{'evidence_document_id':'MISSING','excerpt':'근거'}])]
+        for mutate in mutations:
+            self.extra=deepcopy(original);mutate(self.extra)
+            with self.assertRaises(CommandError): self.complete()
+            self.assertIsNone(Document.objects.get(pk='OPS-SYNTH').body)
+        self.extra=original;self.complete()
+        self.extra['documents'][0]['body']+='변경'
+        with self.assertRaises(CommandError): self.complete()
+        self.assertNotIn('변경',Document.objects.get(pk='OPS-SYNTH').body)
+
+    def test_only_explicit_event_title_and_target_relation_are_added(self):
+        from .models import Event
+        event=Event.objects.create(id='EVT-002',title='EVT-002',source_reference='synthetic (관련 일정 ID)')
+        FinanceRecord.objects.create(id='SECOND',event=event,source_type='claim',department='education')
+        doc=Document.objects.get(pk='EDU-SYNTH');doc.body='실제 행사명(EVT-002) 준비 자료';doc.save()
+        self.extra['events']=[{'id':'EVT-002','title':'실제 행사명','evidence_document_id':doc.pk,'excerpt':doc.body}]
+        self.complete();self.complete();event.refresh_from_db()
+        self.assertEqual(event.title,'실제 행사명')
+        self.assertIsNone(event.event_date);self.assertIsNone(event.status)
+        self.assertTrue(doc.events.filter(pk=event.pk).exists())
+        self.assertEqual(event.source_metadata['accounting_origin']['title'],'EVT-002')
+        self.extra['events'][0]['title']='추정 행사'
+        with self.assertRaises(CommandError): self.complete()

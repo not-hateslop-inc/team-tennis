@@ -153,3 +153,9 @@ HTML의 표시만 변경한다. Document.id/body/source_reference/source_url과 
 HTTP 200의 data.status는 answered/no_evidence/unavailable이다. data.answer는 일반 텍스트이며 sections(main/questions/actions)의 인용과 sources의 원문/출처/상태/기준일/작성일·지문·내부 상세 링크로 근거를 확인한다. 실패해도 가능한 원문은 유지하며 미확보와 호출 실패를 구분한다. UI는 텍스트를 이스케이프하고 원문·질문을 자동 로그/저장하지 않는다. action_state는 원문 표기 인식 범위의 값이며 업무 완료가 아니다.
 
 잘못된 입력 400, 익명 401, 미승인/CSRF 403, 다른 메서드 405, 분당 5회 상한 429는 기존 error:{code,message} 형식이다. 재무 경로의 facts/balances는 원본 값과 기존 정수 대조 결과이며 모델이 계산하지 않는다. 응답 전체는 Cache-Control:no-store다. 새 UI·DB 마이그레이션은 없고, 팀원 영향·전체 필드와 한계는 [AI UI 계약](15-AI-에이전트.md#ui-연동-계약)을 따른다. 기존의 AI 미구현 설명은 이 추가 범위에서 대체한다.
+
+## 행사 원본 보강과 재무 조작부 간소화
+
+0006은 Event/Document.source_metadata JSON 필드를 추가한다. 내부 출처·원본 속성 보존용이며 기존 JSON 응답에 필드를 추가하지 않는다. 확인된 원본으로 행사 title/event_date/status/source_url을 보강하며 event_date는 원본의 기준일이다. 행사 as_of는 원본에 없으므로 null이고 이전 회계 출처/기준일은 source_metadata.accounting_origin 및 재무 기록에 보존한다. 기존 ID·URL·응답 구조·읽기 승인·담당자 수정 정책은 유지한다.
+
+재무 HTML의 분류 이동 링크와 반기별 계산 근거 토글만 제거하고 모든 기존 URL/자료/계산은 유지한다. GET sort는 별도 폼에서 즉시 적용하며 기존 q와 시트 필터를 유지하고 page는 초기화한다. 검색 폼은 현재 sort를 보존한다. JavaScript가 꺼지면 정렬 적용 버튼을 제공한다. 팀원은 0006 migrate 후 별도 운영 스냅샷을 등록하고 기존 인터페이스를 재사용한다. 등록/충돌/출처 규칙은 [행사 원본 연결](16-재무-화면과-행사-원본-연결.md)을 따른다.

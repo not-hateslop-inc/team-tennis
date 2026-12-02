@@ -51,6 +51,17 @@ class Document(SourceRecord):
     def human_id(self):
         from .document_reading import human_id
         return human_id(self)
+    @property
+    def document_type(self):
+        from .document_reading import split_export
+        value = split_export(self)[0].get('문서 유형', '').strip()
+        if value:
+            return value
+        # 내보내기의 원본 컬렉션 경로를 근거로 세션을 구분한다.
+        if '/정기 교육 세션/' in (self.source_reference or '').replace('\\', '/'):
+            return '정기 교육 세션'
+        return '미기록'
+
     # 확인된 연결만 등록. 관계가 미확정이면 비워 둔다.
     events = models.ManyToManyField(Event, related_name='documents', blank=True)
 

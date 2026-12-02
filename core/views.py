@@ -181,11 +181,18 @@ def review_action(request, action_id):
 
 @access('GET')
 def document_list(request):
-    records = documents_for(request.user).order_by('id')
+    records = list(documents_for(request.user).order_by('title','id'))
+    types = sorted({record.document_type for record in records})
+    selected_type = request.GET.get('type','')[:200]
     query = request.GET.get('q', '')[:200].strip()
     if query:
-        records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
-    return render(request, 'core/document_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+        records = [r for r in records if query.casefold() in r.title.casefold() or query.casefold() in r.pk.casefold()]
+    if selected_type:
+        records = [r for r in records if r.document_type==selected_type]
+    params=request.GET.copy()
+    params.pop('page',None)
+    return render(request, 'core/document_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query,
+        'types':types,'selected_type':selected_type,'filter_query':params.urlencode()})
 
 
 @access('GET')

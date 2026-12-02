@@ -129,7 +129,7 @@ class AccountingRow(SourceRecord):
 
     @property
     def date_label(self):
-        return {'budget':'승인일','transaction':'거래일','claim':'사용일','payment':'지급 예정일','policy':'적용 시작일'}.get(self.sheet,'원본 일자')
+        return {'budget':'승인일','transaction':'거래일','claim':'사용일','payment':'실제 지급일','policy':'적용 시작일'}.get(self.sheet,'원본 일자')
 
     @property
     def display_amount(self):

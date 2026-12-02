@@ -70,38 +70,26 @@ class FoundationTests(TestCase):
         self.assertEqual(self.change({'review_status': 'confirmed'}).status_code, 403)
         self.assertFalse(finance_for(self.pending).exists())
 
-    def test_role_matrix_in_api_and_direct_html_requests(self):
+    def test_all_approved_roles_read_all_departments_in_api_and_html(self):
         for role in Role.values:
             self.login_as(role)
-            expected = {'education', 'operations', 'finance'} if role in ('ceo', 'finance') else {role}
-            data = self.client.get('/api/v1/events/EVT-TEST/finance/').json()['data']
-            self.assertEqual({row['department'] for row in data}, expected)
-            page = self.client.get('/events/EVT-TEST/')
-            self.assertEqual(page.status_code, 200)
-            for department in ('education', 'finance', 'operations'):
-                direct = self.client.get('/finance/F-' + department + '/')
-                if department in expected:
-                    self.assertEqual(direct.status_code, 200)
-                    self.assertContains(page, 'F-' + department)
-                else:
-                    self.assertEqual(direct.status_code, 404)
-                    self.assertNotContains(page, 'F-' + department)
-                    self.assertNotContains(direct, '가상 테스트', status_code=404)
+            data=self.client.get('/api/v1/events/EVT-TEST/finance/').json()['data']
+            self.assertEqual({r['department'] for r in data},{'education','finance','operations'})
+            page=self.client.get('/events/EVT-TEST/')
+            for dept in ('education','finance','operations'):
+                self.assertEqual(self.client.get('/finance/F-'+dept+'/').status_code,200)
+                self.assertContains(page,'F-'+dept)
 
     def test_role_query_parameter_cannot_escalate(self):
         self.login_as('education')
         data = self.client.get('/api/v1/events/EVT-TEST/finance/?role=ceo&department=operations').json()['data']
-        self.assertEqual([row['id'] for row in data], ['F-education'])
+        self.assertEqual({row['id'] for row in data}, {'F-education','F-finance','F-operations'})
 
-    def test_recruitment_matrix_and_missing(self):
+    def test_recruitment_all_approved_roles_and_missing(self):
         for role in Role.values:
             self.login_as(role)
-            response = self.client.get('/recruitment/R-TEST/')
-            if role in ('ceo', 'operations'):
-                self.assertContains(response, '제한된 상세')
-            else:
-                self.assertNotContains(response, '제한된 상세', status_code=404)
-                self.assertEqual(self.client.get('/recruitment/missing/').status_code, 404)
+            self.assertContains(self.client.get('/recruitment/R-TEST/'),'제한된 상세')
+            self.assertEqual(self.client.get('/recruitment/missing/').status_code,404)
 
     def test_event_contract_excludes_finance_and_preserves_source(self):
         self.login_as('education')
@@ -236,7 +224,7 @@ class FoundationTests(TestCase):
                 call_command('create_demo_user', 'invalid-user', role='education', display_name='검증', stdout=StringIO())
         self.assertFalse(get_user_model().objects.filter(username='invalid-user').exists())
 
-    def test_financial_document_and_excerpt_do_not_leak_via_common_resources(self):
+    def test_approved_readers_see_financial_documents_and_only_assignee_can_change(self):
         document = Document.objects.create(id='FIN-DOC', title='재무 한정 문서', department='finance')
         document.events.add(self.event)
         action = ActionItem.objects.create(event=self.event, description='재무 문서 검토',
@@ -244,7 +232,7 @@ class FoundationTests(TestCase):
             assignee=self.users['education'], assigned_role='education')
         for role in Role.values:
             self.login_as(role)
-            allowed = role in ('ceo', 'finance')
+            allowed = True
             response = self.client.get('/api/v1/events/EVT-TEST/')
             self.assertEqual('FIN-DOC' in response.content.decode(), allowed)
             self.assertEqual('제한된 재무 근거' in json.dumps(response.json(), ensure_ascii=False), allowed)
@@ -253,4 +241,4 @@ class FoundationTests(TestCase):
             page = self.client.get('/events/EVT-TEST/')
             self.assertEqual('FIN-DOC' in page.content.decode(), allowed)
         self.login_as('education')
-        self.assertEqual(self.client.patch(f'/api/v1/actions/{action.pk}/', data=json.dumps({'review_status': 'confirmed'}), content_type='application/json').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/v1/actions/{action.pk}/', data=json.dumps({'review_status': 'confirmed'}), content_type='application/json').status_code, 200)

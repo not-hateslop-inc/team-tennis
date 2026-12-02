@@ -9,13 +9,8 @@ def role_for(user):
 
 
 def finance_for(user):
-    role = role_for(user)
     records = FinanceRecord.objects.all()
-    if role in (Role.CEO, Role.FINANCE):
-        return records
-    if role in (Role.EDUCATION, Role.OPERATIONS):
-        return records.filter(department=role)
-    return records.none()
+    return records if role_for(user) else records.none()
 
 
 def can_review(user, action):
@@ -24,34 +19,19 @@ def can_review(user, action):
 
 
 def can_view_recruitment(user):
-    return role_for(user) in (Role.CEO, Role.OPERATIONS)
+    return bool(role_for(user))
 
 
 def documents_for(user):
     records = Document.objects.all()
-    role = role_for(user)
-    if role in (Role.CEO, Role.FINANCE):
-        return records
-    if role:
-        return records.exclude(department=Role.FINANCE)
-    return records.none()
+    return records if role_for(user) else records.none()
 
 
 def actions_for(user):
     records = ActionItem.objects.all()
-    role = role_for(user)
-    if role in (Role.CEO, Role.FINANCE):
-        return records
-    if role:
-        return records.exclude(source_document__department=Role.FINANCE)
-    return records.none()
+    return records if role_for(user) else records.none()
 
 
 def accounting_rows_for(user):
     rows = AccountingRow.objects.all()
-    role = role_for(user)
-    if role in (Role.CEO, Role.FINANCE):
-        return rows
-    if role in (Role.EDUCATION, Role.OPERATIONS):
-        return rows.filter(department=role).exclude(sheet=AccountingRow.Sheet.POLICY).exclude(section='summary')
-    return rows.none()
+    return rows if role_for(user) else rows.none()

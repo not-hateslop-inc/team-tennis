@@ -23,14 +23,14 @@
   <div class="section-header"><h2 id="materials-title">운영·교육 자료</h2><a href="{% url 'document-list' %}">전체 자료 보기 →</a></div>
   <ul class="clean">{% for document in documents %}
     <li><a class="row-title" href="{% url 'document-detail' document.id %}">{{ document.title }}</a><span class="id">{% if document.human_id %}{{ document.human_id }} · {% endif %}{{ document.get_department_display }}</span></li>
-  {% empty %}<li class="empty">연결이 확인된 문서가 없습니다. 관련 교육·운영 자료의 행사 관계는 추가 검증이 필요합니다.</li>{% endfor %}</ul>
+  {% empty %}<li class="empty">연결된 문서 없음</li>{% endfor %}</ul>
 </section>
 <section class="section" id="finance" aria-labelledby="finance-title">
   <div class="section-header"><h2 id="finance-title">조회 가능한 재무 기록</h2><a href="{% url 'finance-list' %}">전체 기록 보기 →</a></div>
-  <div class="notice">현재 역할에 허용된 기록만 표시합니다. 요청액·지급액·예산을 합산한 지출 총액이 아닙니다.</div>
+
   <div class="table-wrap"><table><thead><tr><th>항목명 · 종류</th><th>부서</th><th>원본 금액</th><th>지급 확인</th><th>기준일</th></tr></thead><tbody>
   {% for record in records %}<tr><td><a class="row-title" href="{% url 'finance-detail' record.id %}">{{ record.display_title|default:'항목명 미기록' }}</a><span class="id">{{ record.id }} · {{ record.kind_label }}</span></td><td>{{ record.get_department_display }}</td><td class="money">{{ record.amount_krw|krw }}</td><td><span class="badge {{ record.source_details.payment_status }}">{{ record.payment_label }}</span><br><span class="id">원본 {{ record.status|default_if_none:'미기록' }}</span></td><td>{{ record.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>
-  {% empty %}<tr><td colspan="5" class="empty">현재 권한으로 조회 가능한 재무 기록이 없습니다. 미기록은 0원이나 지급 완료를 뜻하지 않습니다.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="5" class="empty">등록된 재무 기록 없음</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 <section class="section" id="actions" aria-labelledby="actions-title">

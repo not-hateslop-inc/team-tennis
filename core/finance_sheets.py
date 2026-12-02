@@ -1,16 +1,16 @@
 """읽기 전용 원본 시트 탐색. 모든 선택지와 연결도 조회자 범위에서 구한다."""
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Q, F, DateField
+from django.db.models.functions import Cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 
 from .models import AccountingRow, Department
-from .permissions import accounting_rows_for, role_for
+from .permissions import accounting_rows_for
 from .views import access
 
 
-SORTS = {'date_desc': ('-record_date', 'source_key'), 'date_asc': ('record_date', 'source_key'),
-         'title': ('title', 'source_key'), 'amount_desc': ('-amount_krw', 'source_key')}
+SORTS = ('date_desc','date_asc','title','amount_desc')
 MONEY_COLUMNS = {'편성액','집행액','승인된 미지급액','잔여 예산','미지급 반영 잔여 예산',
                  '기초 잔액','예상 수입','실제 수입','실제 지출','잔액','지급 반영 잔액',
                  '검토 전 요청액','금액','요청액','승인액','예정액'}
@@ -19,23 +19,17 @@ MONEY_COLUMNS = {'편성액','집행액','승인된 미지급액','잔여 예산
 def permitted_sheet(request, sheet):
     if sheet not in AccountingRow.Sheet.values:
         raise Http404
-    if sheet == 'policy' and role_for(request.user) not in ('ceo','finance'):
-        return None
     return accounting_rows_for(request.user).filter(sheet=sheet)
 
 
 @access('GET')
 def sheet_list(request, sheet):
     rows = permitted_sheet(request, sheet)
-    if rows is None:
-        return render(request, 'core/restricted.html', {'restriction_message':'이 자료는 CEO·재무 역할에만 허용됩니다.'}, status=403)
     section = request.GET.get('section', 'detail')
     if section not in ('detail','summary') or (section == 'summary' and sheet != 'budget'):
         raise Http404
-    if section == 'summary' and role_for(request.user) not in ('ceo','finance'):
-        return render(request, 'core/restricted.html', {'restriction_message':'이 자료는 CEO·재무 역할에만 허용됩니다.'}, status=403)
-    rows = rows.filter(section=section)
-    # 선택지에도 다른 부서의 항목명/상태가 들어가지 않는다.
+    rows = rows.filter(section=section).annotate(activity_date=Cast('data__지급일',DateField()) if sheet=='payment' else F('as_of' if section=='summary' else 'record_date'))
+    # 선택지는 승인 사용자에게 열람이 허용된 원본 값에서 구성한다.
     options = {name:list(rows.exclude(**{name:None}).exclude(**{name:''}).order_by(name).values_list(name,flat=True).distinct())
                for name in ('category','status','department')}
     selected = {name:request.GET.get(name,'')[:200] for name in options}
@@ -48,14 +42,17 @@ def sheet_list(request, sheet):
     sort = request.GET.get('sort','date_desc')
     if sort not in SORTS:
         sort = 'date_desc'
-    ordering = SORTS[sort]
+    ordering = {'date_desc':(F('activity_date').desc(nulls_last=True),'source_key'),
+                'date_asc':(F('activity_date').asc(nulls_last=True),'source_key'),
+                'title':('title','source_key'),'amount_desc':(F('amount_krw').desc(nulls_last=True),'source_key')}[sort]
     if section == 'summary':
-        ordering = {'date_desc':('-as_of','source_key'),'date_asc':('as_of','source_key'),
-                    'title':('title','source_key'),'amount_desc':('-data__실제 지출','source_key')}[sort]
+        ordering = {'date_desc':(F('as_of').desc(nulls_last=True),'source_key'),'date_asc':(F('as_of').asc(nulls_last=True),'source_key'),
+                    'title':('title','source_key'),'amount_desc':(F('data__실제 지출').desc(nulls_last=True),'source_key')}[sort]
     department_options = [(value,Department(value).label) for value in options['department']]
     params = request.GET.copy()
     params.pop('page',None)
     return render(request,'core/accounting_list.html',{
+        'date_label':'기준일' if section=='summary' else {'budget':'승인일','transaction':'거래일','claim':'사용일','payment':'실제 지급일','policy':'적용 시작일'}[sheet],
         'sheet':sheet,'sheet_label':AccountingRow.Sheet(sheet).label,'section':section,
         'options':options,'selected':selected,'query':query,'sort':sort,
         'department_options':department_options,
@@ -67,9 +64,7 @@ def sheet_list(request, sheet):
 @access('GET')
 def sheet_detail(request, sheet, source_key):
     rows = permitted_sheet(request,sheet)
-    if rows is None:
-        raise Http404
-    row = get_object_or_404(rows, source_key=source_key)
+    row = get_object_or_404(rows.annotate(activity_date=Cast('data__지급일',DateField()) if sheet=='payment' else F('record_date')), source_key=source_key)
     allowed = accounting_rows_for(request.user)
     links = []
     candidates = [('budget',row.data.get('예산 ID')),('transaction',row.data.get('연결 거래 ID'))]

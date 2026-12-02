@@ -4,5 +4,5 @@
 <a href="{% url 'accounting-list' 'transaction' %}">거래내역</a>
 <a href="{% url 'accounting-list' 'claim' %}">정산요청</a>
 <a href="{% url 'accounting-list' 'payment' %}">지급예정</a>
-{% if workspace_role == 'ceo' or workspace_role == 'finance' %}<a href="{% url 'accounting-list' 'policy' %}">권한기준</a>{% endif %}
+<a href="{% url 'accounting-list' 'policy' %}">권한기준</a>
 </nav>

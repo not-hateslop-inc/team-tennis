@@ -2,13 +2,13 @@ import json
 from functools import wraps
 
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Q, OuterRef, Subquery
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .document_reading import DocumentReader
 from .models import ActionItem, Event, RecruitmentRecord
-from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for
+from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for, accounting_rows_for
 
 
 def error(code, message, status):
@@ -82,13 +82,13 @@ def event_list(request):
 def event_detail(request, event_id):
     event = get_object_or_404(Event, pk=event_id)
     return render(request, 'core/event_detail.html', {
-        'event': event, 'actions': actions_for(request.user).filter(event=event).order_by('id'), 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_for(request.user).filter(event=event).order_by('id'),
+        'event': event, 'actions': actions_for(request.user).filter(event=event).order_by('id'), 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by('id'),
     })
 
 
 @access('GET')
 def finance_detail(request, record_id):
-    record = get_object_or_404(finance_for(request.user), pk=record_id)
+    record = get_object_or_404(finance_titles(request.user), pk=record_id)
     return render(request, 'core/finance_detail.html', {'record': record})
 
 
@@ -168,17 +168,22 @@ def document_list(request):
 @access('GET')
 def document_detail(request, document_id):
     document = get_object_or_404(documents_for(request.user), pk=document_id)
-    reading = DocumentReader(document, documents_for(request.user).only('id', 'title', 'source_reference', 'source_url')).presentation()
+    reading = DocumentReader(document, documents_for(request.user).only('id', 'title', 'body', 'source_reference', 'source_url')).presentation()
     return render(request, 'core/document_detail.html', {'document': document, 'reading': reading})
 
 
 @access('GET')
 def finance_list(request):
-    records = finance_for(request.user).order_by('id')
+    records = finance_titles(request.user).order_by('id')
     query = request.GET.get('q', '')[:200].strip()
     if query:
-        records = records.filter(Q(id__icontains=query) | Q(budget_id__icontains=query) | Q(source_type__icontains=query))
+        records = records.filter(Q(display_title__icontains=query) | Q(id__icontains=query) | Q(budget_id__icontains=query) | Q(source_type__icontains=query))
     return render(request, 'core/finance_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+
+
+def finance_titles(user):
+    titles = accounting_rows_for(user).filter(source_key=OuterRef('pk'),sheet=OuterRef('source_type')).values('title')[:1]
+    return finance_for(user).annotate(display_title=Subquery(titles))
 
 
 @access('GET')

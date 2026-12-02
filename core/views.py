@@ -1,6 +1,7 @@
 import json
 from functools import wraps
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q, OuterRef, Subquery
 from django.http import Http404, HttpResponseForbidden, JsonResponse
@@ -81,9 +82,29 @@ def event_list(request):
 @access('GET')
 def event_detail(request, event_id):
     event = get_object_or_404(Event, pk=event_id)
+    actions = list(actions_for(request.user).filter(event=event).select_related('assignee', 'source_document').order_by('id'))
     return render(request, 'core/event_detail.html', {
-        'event': event, 'actions': actions_for(request.user).filter(event=event).order_by('id'), 'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by('id'),
+        'event': event, 'actions': actions, 'editable_action_ids': {action.pk for action in actions if can_review(request.user, action)},
+        'unreviewed_count': sum(action.review_status == ActionItem.ReviewStatus.UNREVIEWED for action in actions),
+        'confirmed_count': sum(action.review_status == ActionItem.ReviewStatus.CONFIRMED for action in actions),
+        'statuses': ActionItem.ReviewStatus.choices,
+        'documents': documents_for(request.user).filter(events=event).order_by('id'), 'records': finance_titles(request.user).filter(event=event).order_by('id'),
     })
+
+
+@access('POST')
+def review_action_form(request, event_id, action_id):
+    action = get_object_or_404(actions_for(request.user), pk=action_id, event_id=event_id)
+    if not can_review(request.user, action):
+        return HttpResponseForbidden('담당 사용자와 역할이 일치해야 합니다.')
+    status = request.POST.get('review_status')
+    if status not in ActionItem.ReviewStatus.values:
+        messages.error(request, '올바른 검토 상태를 선택하세요.')
+    else:
+        action.review_status = status
+        action.save(update_fields=['review_status'])
+        messages.success(request, '검토 상태를 저장했습니다.')
+    return redirect('event-detail', event_id=event_id)
 
 
 @access('GET')

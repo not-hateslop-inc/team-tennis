@@ -8,7 +8,7 @@
     <p class="eyebrow"><span class="signal" aria-hidden="true"></span> 행사 아카이브 / {{ event.id }}</p>
     <h1 id="event-title">{{ event.title }}</h1>
     <p class="hero-description">운영·교육 자료와 담당 확인 사항을 살펴보세요.</p>
-    <p>행사일 {{ event.event_date|date:'Y-m-d'|default:'미기록' }}</p>
+    <p>행사 기준일 {{ event.event_date|date:'Y-m-d'|default:'미기록' }}</p>
     <a class="button primary hero-button" href="#actions">확인 사항 열기 ↘</a>
   </div>
   <div class="hero-figure" aria-hidden="true"></div>

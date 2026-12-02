@@ -199,6 +199,10 @@ class DocumentReader:
 
     def presentation(self):
         metadata, body = split_export(self.document)
+        # 본문 미확보 문서도 실제 목록에서 읽은 속성은 표시한다. 본문으로 꾸미지는 않는다.
+        stored = self.document.source_metadata
+        metadata = {**{key:stored[key] for key in ('문서 유형','담당자','반기','관련 문서 ID')
+                       if isinstance(stored.get(key),str)}, **metadata}
         # 포장 aside만 text 토큰에서 생략한다. 코드 블록의 같은 문자열은 보존한다.
         attributes = []
         for label, value in metadata.items():

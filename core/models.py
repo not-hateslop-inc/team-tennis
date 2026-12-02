@@ -38,6 +38,7 @@ class Event(SourceRecord):
     id = models.CharField(primary_key=True, max_length=100)
     title = models.CharField(max_length=300)
     event_date = models.DateField(null=True, blank=True)
+    source_metadata = models.JSONField(default=dict, blank=True)
 
 
 class Document(SourceRecord):
@@ -46,6 +47,7 @@ class Document(SourceRecord):
     department = models.CharField(max_length=16, choices=Department.choices)
     document_date = models.DateField(null=True, blank=True)
     body = models.TextField(null=True, blank=True)
+    source_metadata = models.JSONField(default=dict, blank=True)
 
     @property
     def human_id(self):
@@ -54,7 +56,7 @@ class Document(SourceRecord):
     @property
     def document_type(self):
         from .document_reading import split_export
-        value = split_export(self)[0].get('문서 유형', '').strip()
+        value = (self.source_metadata.get('문서 유형') or split_export(self)[0].get('문서 유형', '')).strip()
         if value:
             return value
         # 내보내기의 원본 컬렉션 경로를 근거로 세션을 구분한다.

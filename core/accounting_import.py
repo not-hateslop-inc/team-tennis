@@ -281,6 +281,11 @@ def record_fields(row, kind, department, amount_column, status, as_of, details, 
 def create_or_verify(model, identifier, fields):
     existing = model.objects.filter(pk=identifier).first()
     if existing is not None:
+        # 운영 원본으로 보강한 행사에서는 최초 회계 연결 근거를 검증하고 메타데이터를 보존한다.
+        if model is Event and existing.source_metadata.get('importer') == 'notion-visible-snapshot/v1':
+            original = {name: iso(value) if isinstance(value, (date, datetime)) else value for name,value in fields.items()}
+            if existing.source_metadata.get('accounting_origin') == original:
+                return False
         different = [name for name, value in fields.items() if getattr(existing, name) != value]
         if different:
             fail(f'{identifier}: 기존 데이터 충돌 ({", ".join(different)}). 덮어쓰지 않았습니다. 별도 DB를 사용하거나 수동 검토하세요.')

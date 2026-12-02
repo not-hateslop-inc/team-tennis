@@ -6,3 +6,5 @@ dependencies:
       - Django>=5.2,<5.3
       - python-dotenv>=1,<2
       - openpyxl>=3.1,<4
+      - markdown-it-py>=4,<5
+      - nh3>=0.3,<0.4

@@ -1,11 +1,13 @@
 from django.urls import path
-from . import views
+from . import views, finance_sheets
 
 urlpatterns = [
     path('', views.event_list, name='event-list'),
     path('documents/', views.document_list, name='document-list'),
     path('documents/<str:document_id>/', views.document_detail, name='document-detail'),
     path('finance/', views.finance_list, name='finance-list'),
+    path('finance/sheets/<str:sheet>/', finance_sheets.sheet_list, name='accounting-list'),
+    path('finance/sheets/<str:sheet>/<str:source_key>/', finance_sheets.sheet_detail, name='accounting-detail'),
     path('recruitment/', views.recruitment_list, name='recruitment-list'),
     path('events/<str:event_id>/', views.event_detail, name='event-detail'),
     path('finance/<str:record_id>/', views.finance_detail, name='finance-detail'),

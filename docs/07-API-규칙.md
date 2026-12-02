@@ -159,3 +159,9 @@ HTTP 200의 data.status는 answered/no_evidence/unavailable이다. data.answer�
 0006은 Event/Document.source_metadata JSON 필드를 추가한다. 내부 출처·원본 속성 보존용이며 기존 JSON 응답에 필드를 추가하지 않는다. 확인된 원본으로 행사 title/event_date/status/source_url을 보강하며 event_date는 원본의 기준일이다. 행사 as_of는 원본에 없으므로 null이고 이전 회계 출처/기준일은 source_metadata.accounting_origin 및 재무 기록에 보존한다. 기존 ID·URL·응답 구조·읽기 승인·담당자 수정 정책은 유지한다.
 
 재무 HTML의 분류 이동 링크와 반기별 계산 근거 토글만 제거하고 모든 기존 URL/자료/계산은 유지한다. GET sort는 별도 폼에서 즉시 적용하며 기존 q와 시트 필터를 유지하고 page는 초기화한다. 검색 폼은 현재 sort를 보존한다. JavaScript가 꺼지면 정렬 적용 버튼을 제공한다. 팀원은 0006 migrate 후 별도 운영 스냅샷을 등록하고 기존 인터페이스를 재사용한다. 등록/충돌/출처 규칙은 [행사 원본 연결](16-재무-화면과-행사-원본-연결.md)을 따른다.
+
+## 추가 본문과 AI 질문 화면
+
+추가 본문 등록은 기존 모델의 body와 내부 source_metadata.body_completion/event_evidence로 근거를 보존한다. 기존 ID·JSON 필드·URL·읽기/수정 권한·검토 상태는 유지한다. [추가 등록](17-운영-본문-추가-등록.md)을 따른다.
+
+GET /ai/는 승인 사용자 전용 질문 화면이다. 기존 POST /api/v1/ai/ask/ 계약과 세션/CSRF·외부 전송 정책을 그대로 사용한다. 새 API/쓰기 기능은 없다. 메뉴 진입점 외 다른 자료 화면에 AI를 연결하지 않았으며 추후 연동은 팀원이 담당한다. [화면 계약](18-AI-질문-화면.md)을 따른다.

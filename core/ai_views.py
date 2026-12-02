@@ -1,12 +1,25 @@
 import json
+import os
 import time
 
 from django.core.cache import cache
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .ai_agent import ask
 from .views import access, error
+from .permissions import documents_for
+
+
+@access('GET')
+def question_page(request):
+    response=render(request,'core/ai_question.html',{
+        'documents':documents_for(request.user).order_by('title','id'),
+        'external_enabled':os.environ.get('AI_EXTERNAL_DATA_APPROVED')=='1',
+    })
+    response['Cache-Control']='no-store'
+    return response
 
 
 @sensitive_post_parameters()

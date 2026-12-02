@@ -1,19 +1,15 @@
-{% extends 'core/base.html' %}{% load workspace %}
+{% extends 'core/base.html' %}{% load static workspace %}{% block scripts %}<script src="{% static 'core/finance_sort.js' %}" defer></script>{% endblock %}
 {% block title %}{{ sheet_label }} · 재무{% endblock %}
 {% block content %}
 <header class="page-heading"><p class="eyebrow">재무 · 원본 시트</p><h1>{{ sheet_label }}{% if section == 'summary' %} · 반기 요약{% endif %}</h1></header>
-{% include 'core/finance_nav.html' %}
-
-
-{% if sheet == 'budget' %}<p><a href="?section=detail">부서별 예산</a> · <a href="?section=summary">전사 반기 요약</a></p>{% endif %}
 <form method="get" class="panel sheet-filters"><input type="hidden" name="section" value="{{ section }}">
 <label>항목 검색 <input name="q" value="{{ query }}" placeholder="항목명·분류·원본 번호"></label>
 <label>분류 <select name="category"><option value="">전체</option>{% for value in options.category %}<option{% if selected.category == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 <label>원본 상태 <select name="status"><option value="">전체</option>{% for value in options.status %}<option{% if selected.status == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 <label>부서 <select name="department"><option value="">전체 조회 범위</option>{% for value,label in department_options %}<option value="{{ value }}"{% if selected.department == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>정렬 <select name="sort"><option value="date_desc"{% if sort == 'date_desc' %} selected{% endif %}>날짜 내림차순</option><option value="date_asc"{% if sort == 'date_asc' %} selected{% endif %}>날짜 오름차순</option><option value="title"{% if sort == 'title' %} selected{% endif %}>항목명</option><option value="amount_desc"{% if sort == 'amount_desc' %} selected{% endif %}>금액 내림차순</option></select></label> <button type="submit">조회</button>
+<input type="hidden" name="sort" value="{{ sort }}"> <button type="submit">검색</button>
 </form>
-<p>{{ page_obj.paginator.count }}건</p>
+<div class="toolbar"><p>{{ page_obj.paginator.count }}건</p>{% include 'core/finance_sort.html' %}</div>
 <div class="table-wrap"><table><thead><tr><th>항목명 / 사용 목적 / 거래 내용</th><th>분류</th><th>{{ date_label }}</th><th>부서 / 범위</th><th>{{ amount_label }}</th><th>원본 상태</th><th>기준일</th></tr></thead><tbody>
 {% for row in page_obj %}<tr><td><a class="row-title" href="{% url 'accounting-detail' row.sheet row.source_key %}">{{ row.title|default:'항목명 미기록' }}</a></td><td>{{ row.category|default:'미기록' }}</td><td>{{ row.activity_date|date:'Y-m-d'|default:'미기록' }}</td><td>{{ row.department_label|default:'미기록' }}</td><td class="money">{{ row.display_amount|krw }}</td><td>{{ row.status|default:'미기록' }}{% if row.payment_label %}<br><span class="badge">{{ row.payment_label }}</span>{% endif %}</td><td>{{ row.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>{% empty %}<tr><td colspan="7" class="empty">조회 가능한 기록이 없습니다.</td></tr>{% endfor %}
 </tbody></table></div>{% include 'core/pagination.html' %}

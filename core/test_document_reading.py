@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from .document_reading import DocumentReader
+from .document_reading import DocumentReader, practice_repositories, github_repository
 from .models import Document, Event, Profile
 from .permissions import documents_for
 
@@ -27,6 +27,57 @@ class VisibleText(HTMLParser):
 
 
 class DocumentReadingTests(TestCase):
+    def test_related_session_repositories_are_explicit_scoped_and_separate_from_direct_links(self):
+        self.target.body='# 같은 제목\n\n실습 저장소: https://github.com/example/related-lab\n\n내용'
+        self.target.save(update_fields=['body'])
+        result=self.read()
+        self.assertEqual(result['repositories'],[])
+        related=result['related_repositories']
+        self.assertEqual([repo['url'] for repo in related],['https://github.com/example/related-lab'])
+        self.assertEqual([s['id'] for s in related[0]['sessions']],[self.target.pk])
+        self.doc.body='# 본문 제목\n\n관련 세션: 같은 제목 (개정판) (../sessions/세션 '+ 'b'*32 +'.md)\n\n본문'
+        revised=DocumentReader(self.doc,documents_for(self.user)).presentation()
+        self.assertEqual(revised['related_repositories'][0]['url'],'https://github.com/example/related-lab')
+        # 같은 제목/다음 버전으로는 연결하지 않는다.
+        self.doc.body='# 본문 제목\n\n다음 버전: 같은 제목 (../sessions/세션 '+ 'b'*32 +'.md)\n\n본문'
+        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'],[])
+        self.doc.body='# 본문 제목\n\n관련 세션: 잘못된 주소 (//[.md)\n\n본문'
+        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'],[])
+        Document.objects.create(id='EDU-SYNTH-FINANCE',title='비공개 세션',department='finance',
+            source_reference='exports/sessions/비공개 '+ 'e'*32 +'.md',
+            body='# 비공개 세션\n\n실습 저장소: https://github.com/private/secret-lab\n\n비공개')
+        self.doc.body='# 본문 제목\n\n관련 세션: 비공개 (../sessions/비공개 '+ 'e'*32 +'.md)\n\n본문'
+        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'],[])
+        manager=DocumentReader(self.doc,documents_for(self.finance)).presentation()
+        self.assertEqual(manager['related_repositories'][0]['url'],'https://github.com/private/secret-lab')
+        self.doc.body='# 본문 제목\n\n관련 세션: 같은 제목 (../sessions/없는경로 '+ 'b'*32 +'.md)\n\n본문'
+        self.assertEqual(DocumentReader(self.doc,documents_for(self.user)).presentation()['related_repositories'],[])
+
+    def test_practice_repository_property_takes_precedence_and_does_not_mutate_source(self):
+        body='# 본문 제목\n\n실습 저장소: https://github.com/example/current-lab\n\n지난 실습 저장소: https://github.com/example/old-lab\n'
+        self.doc.body=body
+        repos=practice_repositories(self.doc)
+        self.assertEqual([r['url'] for r in repos],['https://github.com/example/current-lab'])
+        self.assertEqual(self.doc.body,body)
+        self.doc.save(update_fields=['body'])
+        response=self.client.get(f'/documents/{self.doc.pk}/')
+        self.assertContains(response,'GitHub 실습 저장소')
+        self.assertNotContains(response,'원본을 읽기 좋게 표시했습니다')
+        self.assertContains(response,'href="https://github.com/example/current-lab"')
+
+    def test_only_explicit_repo_context_is_used_not_reference_organization_or_guesses(self):
+        self.doc.body='참고: https://github.com/reference/library\n실습 저장소: https://github.com/example\n실습 저장소: https://github.com/example/<저장소>.git\n```sh\ngit clone https://github.com/example/practice.git\n```\n**실습 저장소**: [지난 회차](https://github.com/example/practice/tree/main)\n'
+        repos=practice_repositories(self.doc)
+        self.assertEqual([r['url'] for r in repos],['https://github.com/example/practice'])
+        self.assertIn('본문',repos[0]['evidence'])
+        for value in ('javascript:alert(1)','https://github.com.evil/x/y','https://user@github.com/x/y','https://github.com:bad/x/y','https://github.com/x/..','https://github.com/x/%0ay','//github.com/x/y','http://github.com/x/y','https://github.com/orgs/example/repositories'):
+            self.assertIsNone(github_repository(value),value)
+        self.doc.body='관련 세션: 같은 제목 (../sessions/세션.md)\n[참고](https://github.com/example/library)'
+        self.assertEqual(practice_repositories(self.doc),[])
+        self.doc.save(update_fields=['body'])
+        response=self.client.get(f'/documents/{self.doc.pk}/')
+        self.assertContains(response,'연결된 저장소 없음 / 미확인')
+
     @classmethod
     def setUpTestData(cls):
         cls.user = get_user_model().objects.create_user('education-reader')

@@ -11,7 +11,7 @@ from django.utils.safestring import mark_safe
 from markdown_it import MarkdownIt
 
 TECHNICAL_ID = re.compile(r'(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})', re.I)
-EXPORT_REF = re.compile(r'([^,\n]+?) \(([^:\n]*?\.(?:md|csv)(?:#[^\s)]*)?)\)')
+EXPORT_REF = re.compile(r'([^,\n]+?) \(((?:\.\.?/[^:\n]*?|[^():\n]+?)\.(?:md|csv)(?:#[^\s)]*)?)\)')
 EXPORT_KEYS = {'주제 계열', '담당 부서', '작성일', '기준일', '반기', '담당자', '관련 세션', '문서 유형', '난이도',
                '과제', '관련 문서', 'EDU-ID', '문서 ID', 'DOC-ID', '교육일', '상태', '실습 저장소', '다음 버전', '이전 버전', '선수 세션', '후속 세션'}
 DUPLICATE_KEYS = {'작성일', '기준일', '담당 부서', '상태', 'EDU-ID', '문서 ID', 'DOC-ID'}
@@ -202,8 +202,73 @@ class DocumentReader:
         # 포장 aside만 text 토큰에서 생략한다. 코드 블록의 같은 문자열은 보존한다.
         attributes = []
         for label, value in metadata.items():
-            if self.duplicate_attribute(label, value):
+            if label == '실습 저장소' or self.duplicate_attribute(label, value):
                 continue
-            html = self.named_reference('실습 저장소 열기', value) if label == '실습 저장소' and safe_external(value) else None
-            attributes.append((label, mark_safe(CLEANER.clean(html)) if html is not None else self.render(value, inline=True)))
-        return {'body': self.render(body), 'attributes': attributes, 'source_url': safe_external(self.document.source_url or '')}
+            attributes.append((label, self.render(value, inline=True)))
+        return {'body': self.render(body), 'repositories': practice_repositories(self.document),
+                'related_repositories': self.related_practice_repositories(metadata),
+                'attributes': attributes, 'source_url': safe_external(self.document.source_url or '')}
+
+    def related_practice_repositories(self, metadata):
+        """명시된 관련 세션의 정확한 출처만 따라간다. 버전/제목 유사성으로 상속하지 않는다."""
+        found = {}
+        for match in EXPORT_REF.finditer(metadata.get('관련 세션','')):
+            reference = unquote(match.group(2))
+            try:
+                parts = urlsplit(reference)
+            except ValueError:
+                continue
+            if any(ord(char)<32 or ord(char)==127 for char in reference):
+                continue
+            if parts.scheme or parts.netloc or parts.query or reference.startswith('/') or '\\' in reference:
+                continue
+            base = self.document.source_reference or ''
+            target = self.paths.get(normpath(join(dirname(unquote(base)),parts.path)))
+            if target is None or not str(target.pk).startswith('EDU-') or target.pk == self.document.pk:
+                continue
+            for repository in practice_repositories(target):
+                item = found.setdefault(repository['url'],dict(repository,sessions=[]))
+                if not any(session['id']==target.pk for session in item['sessions']):
+                    item['sessions'].append({'id':target.pk,'title':target.title,
+                        'href':reverse('document-detail',args=[target.pk]),'evidence':repository['evidence']})
+        return list(found.values())
+
+
+def github_repository(url):
+    safe = safe_external(url)
+    if not safe:
+        return None
+    parts = urlsplit(safe)
+    try:
+        if parts.scheme != 'https' or parts.hostname != 'github.com' or parts.port not in (None,443):
+            return None
+    except ValueError:
+        return None
+    segments = parts.path.strip('/').split('/')
+    if len(segments) < 2:
+        return None
+    owner, name = segments[:2]
+    if owner.lower() in {'orgs','organizations','users','topics','collections','settings','login','signup',
+                         'features','marketplace','search','sponsors','notifications','explore'}:
+        return None
+    name = name.removesuffix('.git')
+    if not all(re.fullmatch(r'[A-Za-z0-9_.-]+', value) and value not in {'.','..'} for value in (owner,name)):
+        return None
+    return f'https://github.com/{owner}/{name}'
+
+
+def practice_repositories(document):
+    metadata, _ = split_export(document)
+    explicit = github_repository(metadata.get('실습 저장소', ''))
+    if explicit:
+        return [{'url': explicit, 'name': explicit.removeprefix('https://github.com/'), 'evidence': '원본 실습 저장소 속성'}]
+    found = {}
+    for number,line in enumerate((document.body or '').splitlines(),1):
+        if not re.search(r'실습\s*저장소|제출\s*저장소|^\s*git clone\s+', line):
+            continue
+        for url in re.findall(r'https://github\.com/[^\s)>"`]+',line):
+            repository = github_repository(url.rstrip('.,'))
+            if repository:
+                found.setdefault(repository, {'url':repository,'name':repository.removeprefix('https://github.com/'),
+                    'evidence':f'원본 본문 {number}행의 저장소/clone 안내'})
+    return list(found.values())

@@ -121,3 +121,15 @@ Document.body(nullable TextField)를 추가했지만 기존 행사 JSON의 docum
 HTML의 표시만 변경한다. Document.id/body/source_reference/source_url과 JSON 필드·기존 URL은 보존하고, 원본 ID를 짧은 ID나 제목 기반 ID로 바꾸지 않는다. human_id는 표시 전용 속성이며 API 식별자가 아니다. 권한 검사 후 허용된 출처의 정확한 일치만 읽기 링크로 제공한다. 관계를 저장하거나 제목 유사도로 연결하지 않는다.
 
 문서 상세의 reading 컨텍스트는 정제한 HTML과 표시 속성으로 템플릿 내부에서만 사용하며 새 API 계약이 아니다. 원문에 safe를 적용하지 않는다. 양쪽은 environment.yml의 Markdown/정제 의존성을 갱신하며 마이그레이션은 없다. 렌더링 규칙·테스트·쓰기 권한 미결정 사항은 [문서 읽기 표시](12-문서-읽기-표시.md)를 따른다. 생성/수정/게시 경로는 추가하지 않았다.
+
+## 원본 재무 시트와 자료별 저장소 (2026-12-02 추가)
+
+기존 JSON API의 ID·필드·인증·권한·응답 구조는 유지한다. AccountingRow는 마이그레이션 0005로 추가하는 별도 읽기 스냅샷이며 기존 FinanceRecord를 대체하지 않는다. 재무 통합 HTML은 원본 시트에서 허용된 사용 목적/거래 내용을 표시 제목으로 읽되 원본 ID/URL을 유지한다.
+
+새 HTML GET 경로는 `/finance/sheets/{sheet}/`, `/finance/sheets/{sheet}/{source_key}/`다. sheet는 budget/transaction/claim/payment/policy이며 원본 시트+키로 식별한다. q/category/department/status/sort/page/section의 필터와 페이지 이동은 `accounting_rows_for(user)` 적용 후 수행한다. 허용 정렬은 date_desc/date_asc/title/amount_desc뿐이다. 양쪽 화면은 원본 시트 212행을 기존 통합 95건이나 실제 지출 합계로 해석하지 않는다.
+
+CEO·재무 전체, 교육·운영 자기 부서라는 기존 기준을 유지한다. **권한기준 전체 시트와 전사 예산 반기 요약은 CEO·재무만 조회한다는 MVP 가정**을 추가했다. 금지된 목록은 403, 금지/미존재 상세는 404다. 연결 예산·거래·원천 요청, 선택지·검색·정렬·건수도 같은 조회 범위로 제한한다. 승인 전 업무 접근 금지와 익명 처리도 동일하다. 읽기 외 메서드는 405이며 원본 수정/승인/지급 API는 없다. 기존 API 응답에 시트 스냅샷이나 권한기준을 추가하지 않았다.
+
+팀원은 0005 migrate와 별도 `import_accounting_sheets`를 실행해야 새 시트 화면에 자료가 나타난다. 새 모델 필드·템플릿 컨텍스트·GET 인수·원본 등록/충돌 정책은 [재무 시트 탐색](13-재무-시트-탐색.md)을 따른다. 추후 디자인은 이 읽기 인터페이스와 권한 함수를 재사용할 수 있다.
+
+문서의 reading 컨텍스트에 repositories(직접 명시), related_repositories(명시된 관련 세션의 저장소)를 추가했다. 후자는 세션 제목/EDU-ID/기존 상세 href/근거를 함께 제공하며 해당 자료의 전용 저장소라는 뜻이 아니다. 원본 body나 ID·JSON 계약은 바꾸지 않고 허용된 문서의 정확한 출처 관계만 표시한다. 상세 규칙과 미확인 목록은 [문서 읽기 표시](12-문서-읽기-표시.md)를 따른다.

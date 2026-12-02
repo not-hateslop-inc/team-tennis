@@ -1,0 +1,46 @@
+{% extends 'reviews/base.html' %}
+{% load static %}
+{% block title %}업무 아카이브{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{% static 'reviews/home.css' %}">
+{% endblock %}
+{% block navigation %}
+<nav class="menu" aria-label="홈 페이지">
+    <a href="#announcements">공지사항</a>
+</nav>
+{% endblock %}
+{% block content %}
+<main id="main" class="frame home">
+    <section class="hero home-hero" aria-labelledby="home-title">
+        <div class="hero-copy">
+            <h1 id="home-title"><span>헤이트슬롭</span> <span>업무 아카이브</span></h1>
+            <p class="hero-description">공개 공지와 이용 안내를 확인하세요. 로그인하면 계정에 부여된 권한에 따라 업무 자료를 열람할 수 있습니다.</p>
+            <div class="home-hero-actions">
+                {% if user.is_authenticated %}
+                    <a class="button primary" href="{% url 'workspace' %}">업무 공간 <span aria-hidden="true">↗</span></a>
+                {% else %}
+                    <a class="button primary" href="{% url 'login' %}">로그인 <span aria-hidden="true">↗</span></a>
+                {% endif %}
+                <a class="button home-secondary" href="#announcements">공지사항 보기 <span aria-hidden="true">↓</span></a>
+            </div>
+        </div>
+        <div class="hero-figure" aria-hidden="true"></div>
+    </section>
+
+    <section id="announcements" class="section home-notices" aria-labelledby="announcements-title">
+        <div class="section-header">
+            <h2 id="announcements-title">공지사항</h2>
+        </div>
+        <div class="home-notice-list">
+            <article class="home-notice">
+                <h3>자료 열람 안내</h3>
+                <p>업무 공간에서 열람할 수 있는 자료를 확인하세요. 자료 상세에는 요약과 출처가 함께 표시됩니다.</p>
+            </article>
+            <article class="home-notice">
+                <h3>검토 상태 기록 안내</h3>
+                <p>검토 상태는 지정된 담당자가 설정합니다. 실제 업무 처리 결과는 각 업무 기록에서 확인해 주세요.</p>
+            </article>
+        </div>
+    </section>
+</main>
+{% endblock %}

@@ -1,0 +1,12 @@
+.records-page { max-width: 1000px; }
+.records-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; }
+.records-id { color: var(--ink); font-size: 1rem; letter-spacing: -.025em; }
+.records-value { overflow-wrap: anywhere; text-align: right; font-weight: 750; }
+.records-value .metadata { display: block; color: var(--purple); }
+.records-facts { max-width: 720px; }
+.records-facts dl > div { grid-template-columns: minmax(100px, auto) minmax(0, 1fr); }
+
+@media (max-width: 620px) {
+    .records-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+    .records-row .document-cta { grid-column: 1 / -1; }
+}

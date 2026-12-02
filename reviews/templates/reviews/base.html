@@ -1,0 +1,37 @@
+{% load static %}
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}행사 아카이브{% endblock %} | HATESLOP</title>
+    <link rel="stylesheet" href="{% static 'reviews/desk.css' %}">
+    {% block scripts %}{% endblock %}
+</head>
+<body id="top">
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+    <div class="frame masthead">
+        <a class="wordmark" href="{% url 'home' %}">
+            <span class="brand-mark" aria-hidden="true">✳</span> HATESLOP<span class="brand-dot">.</span>
+        </a>
+        {% block navigation %}{% endblock %}
+        {% if user.is_authenticated %}
+            <div class="account">
+                {% if request.resolver_match.url_name != 'workspace' %}
+                    <a class="logout" href="{% url 'workspace' %}">업무 공간</a>
+                {% endif %}
+                <span>{{ user.get_full_name|default:user.get_username }}</span>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button class="logout" type="submit">로그아웃 <span aria-hidden="true">↗</span></button>
+                </form>
+            </div>
+        {% elif request.resolver_match.url_name != 'login' %}
+            <a class="button primary" href="{% url 'login' %}">로그인 <span aria-hidden="true">↗</span></a>
+        {% endif %}
+    </div>
+</header>
+{% block content %}{% endblock %}
+</body>
+</html>

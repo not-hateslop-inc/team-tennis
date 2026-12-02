@@ -1,0 +1,7 @@
+name: hs
+dependencies:
+  - python=3.13
+  - pip
+  - pip:
+      - Django>=5.2,<5.3
+      - python-dotenv>=1,<2

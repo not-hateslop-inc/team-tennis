@@ -1,0 +1,83 @@
+{% extends 'reviews/base.html' %}
+{% load static %}
+{% block title %}업무 공간{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'reviews/workspace.css' %}">{% endblock %}
+{% block navigation %}
+{% if role %}
+    <nav class="menu" aria-label="업무 공간">
+        <a href="#workspace-events">행사 아카이브</a>
+        <a href="#workspace-resources">업무 자료</a>
+    </nav>
+{% endif %}
+{% endblock %}
+{% block content %}
+<main id="main" class="frame workspace">
+    <section class="workspace-header" aria-labelledby="workspace-title">
+        <div>
+            <h1 id="workspace-title">업무 공간</h1>
+            {% if role %}
+                <p class="workspace-intro">행사 자료를 열람하고 현재 역할에 허용된 업무 기록을 확인할 수 있습니다.</p>
+            {% endif %}
+        </div>
+        {% if role %}
+            <dl class="workspace-role">
+                <dt>배정된 역할</dt>
+                <dd><span class="signal" aria-hidden="true"></span>{{ role_label }}</dd>
+            </dl>
+        {% endif %}
+    </section>
+    {% if role %}
+        <div class="workspace-grid">
+            <section id="workspace-events" aria-labelledby="workspace-events-title">
+                <h2 id="workspace-events-title">행사 아카이브</h2>
+                <p class="workspace-description">운영·교육 자료와 확인 사항을 행사별로 살펴보세요.</p>
+                <ul class="workspace-list">
+                    {% for event in events %}
+                        <li>
+                            <a class="workspace-event" href="{% url 'reviews:event-review' event.pk %}">
+                                <div>
+                                    <p class="workspace-event-id mono">{{ event.pk }}</p>
+                                    <h3>{{ event.title }}</h3>
+                                </div>
+                                <span class="workspace-arrow" aria-hidden="true">→</span>
+                            </a>
+                        </li>
+                    {% empty %}
+                        <li class="empty">열람할 수 있는 행사가 없습니다.</li>
+                    {% endfor %}
+                </ul>
+            </section>
+            <section id="workspace-resources" aria-labelledby="workspace-resources-title">
+                <h2 id="workspace-resources-title">업무 자료</h2>
+                <ul class="workspace-list workspace-resource-list">
+                    <li>
+                        <a class="workspace-resource" href="{% url 'finance-list' %}">
+                            <div>
+                                <h3>재무 기록</h3>
+                                <p>{{ finance_scope }}</p>
+                            </div>
+                            <span class="workspace-arrow" aria-hidden="true">→</span>
+                        </a>
+                    </li>
+                    {% if can_view_hiring %}
+                        <li>
+                            <a class="workspace-resource" href="{% url 'hiring-list' %}">
+                                <div>
+                                    <h3>채용 기록</h3>
+                                    <p>지원 현황과 기록된 진행 상태를 확인합니다.</p>
+                                </div>
+                                <span class="workspace-arrow" aria-hidden="true">→</span>
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </section>
+        </div>
+    {% else %}
+        <section class="workspace-unavailable" aria-labelledby="workspace-unavailable-title">
+            <h2 id="workspace-unavailable-title">권한 배정 필요</h2>
+            <p>관리자가 계정에 역할을 배정하면 업무 자료를 볼 수 있습니다.</p>
+        </section>
+    {% endif %}
+</main>
+{% endblock %}

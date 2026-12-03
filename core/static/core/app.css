@@ -549,6 +549,22 @@ th.money, td.money { text-align: end; }
     text-decoration: none;
 }
 .ai-launcher:hover { background: var(--soft); }
+.assistant-sparkles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.assistant-sparkles::before, .assistant-sparkles::after {
+    position: absolute;
+    inline-size: 12px;
+    aspect-ratio: 1;
+    background: var(--focus);
+    clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+    opacity: .62;
+    content: "";
+}
+.assistant-sparkles::before { inset: -5px 13px auto auto; }
+.assistant-sparkles::after { inset: 6px -4px auto auto; inline-size: 8px; }
 .assistant-mascot {
     position: relative;
     display: grid;
@@ -610,7 +626,8 @@ body[data-workspace-role] .navigation-status { bottom: 80px; }
     .workspace-menu-toggle { grid-area: 1 / 1; justify-self: start; }
     .workspace-menu-links { grid-area: 2 / 1 / auto / span 2; }
     .ai-launcher {
-        position: static;
+        position: relative;
+        inset: auto;
         grid-area: 1 / 2;
         margin: 6px var(--page-gap) 6px 0;
         min-height: 44px;
@@ -620,8 +637,16 @@ body[data-workspace-role] .navigation-status { bottom: 80px; }
     body[data-workspace-role] .navigation-status { bottom: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .assistant-mascot { transition: translate var(--motion-duration) var(--motion-ease); }
-    .ai-launcher:is(:hover, :focus-visible) .assistant-mascot { translate: 0 -2px; }
+    .assistant-sparkles::before, .assistant-sparkles::after {
+        animation: assistant-sparkle 1.4s ease-in-out both;
+    }
+    .assistant-sparkles::after { animation-delay: .12s; }
+    @keyframes assistant-sparkle {
+        0%, 100% { opacity: 0; scale: .6; }
+        24% { opacity: .78; scale: 1; }
+        46% { opacity: .08; scale: .75; }
+        68% { opacity: .56; scale: .92; }
+    }
 }
 
 
@@ -670,11 +695,5 @@ body[data-workspace-role] .navigation-status { bottom: 80px; }
         transform: scaleX(var(--scroll-progress, 0));
         transform-origin: left;
         transition: transform 110ms linear;
-    }
-}
-@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-    [data-pointer-layer] {
-        translate: var(--pointer-x, 0px) var(--pointer-y, 0px);
-        transition: translate 260ms var(--motion-ease);
     }
 }

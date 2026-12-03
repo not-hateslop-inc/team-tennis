@@ -7,15 +7,13 @@ body:has(.landing) {
     --landing-orchid: #8d4ec7;
     --landing-lilac: #b87beb;
     --landing-light: #d6a8f1;
-    --focus: var(--landing-light);
+    --focus: var(--landing-plum);
     display: grid;
     grid-template-rows: auto 1fr;
     min-block-size: 100dvh;
-    color: var(--landing-light);
-    background:
-        radial-gradient(ellipse at 72% 80%, color-mix(in srgb, var(--landing-violet) 55%, transparent), transparent 60%),
-        radial-gradient(ellipse at 42% 47%, var(--landing-indigo), transparent 72%),
-        var(--landing-night);
+    color: var(--landing-ink);
+    background: radial-gradient(ellipse 64% 64% at 50% 47%,
+        #d0afed 0%, #e4cff5 32%, #f3eafa 61%, #fff 88%) #fff;
 }
 
 body:has(.landing) .topbar {
@@ -28,7 +26,7 @@ body:has(.landing) .topbar-inner {
 }
 
 body:has(.landing) .brand {
-    color: var(--landing-light);
+    color: var(--landing-ink);
 }
 
 body:has(.landing) .guest-login {
@@ -66,18 +64,14 @@ body:has(.landing) .content {
     position: relative;
     isolation: isolate;
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: auto 1fr auto;
     flex: 1;
     overflow: clip;
 }
 
 .landing h1 {
-    position: relative;
-    z-index: 1;
-    grid-area: 1 / 1;
-    align-self: start;
-    margin: clamp(1.75rem, 7dvh, 5rem) .16em 0;
-    color: var(--landing-light);
+    margin: clamp(1.25rem, 4dvh, 3rem) .16em 0;
+    color: var(--landing-plum);
     font: 750 clamp(1.75rem, 11.8vw, 12rem)/.95 var(--font-ui);
     letter-spacing: -.055em;
     text-align: center;
@@ -85,51 +79,54 @@ body:has(.landing) .content {
 }
 
 .landing-stage {
-    position: relative;
-    z-index: 2;
-    grid-area: 1 / 1;
     display: grid;
-    place-items: center;
-    container-type: size;
-    min-block-size: 21rem;
+    align-content: start;
+    justify-items: center;
+    container-type: inline-size;
+    padding-block-start: clamp(1rem, 3dvh, 2rem);
 }
 
 .landing-shadow {
     position: absolute;
-    pointer-events: none;
-}
-
-.landing-shadow {
-    inset: auto 23% 12% 28%;
-    block-size: 11%;
+    inset: 81% -12% 0 8%;
     border-radius: 50%;
-    background: radial-gradient(ellipse, var(--landing-night), transparent 72%);
+    background: radial-gradient(ellipse, #35115d42, transparent 72%);
     filter: blur(10px);
     rotate: -9deg;
 }
 
 .landing-model {
-    position: absolute;
-    inset: 19% 0 2%;
-    display: grid;
-    place-items: center;
+    position: relative;
+    z-index: 1;
+    inline-size: min(43%, 36rem, 59dvh);
+    aspect-ratio: 1.32;
+    margin-block-start: clamp(-1.25rem, -1.55cqi, -.5rem);
     perspective: 1100px;
     pointer-events: none;
-}
-
-.landing-float {
-    inline-size: min(47%, 40rem, 78cqh);
-    aspect-ratio: 1.32;
-    transform-style: preserve-3d;
 }
 
 .landing-laptop {
     position: relative;
     inline-size: 100%;
     block-size: 100%;
-    transform: var(--laptop-rotation, rotate(0deg)) rotateX(7deg) rotateY(-22deg) rotateZ(-8deg);
+    transform: rotateX(7deg) rotateY(-16deg) rotateZ(-6deg);
     transform-origin: 50% 67%;
     transform-style: preserve-3d;
+}
+
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .landing-laptop {
+        transform: rotateX(calc(7deg + var(--laptop-tilt-x, 0deg)))
+            rotateY(calc(-16deg + var(--laptop-tilt-y, 0deg))) rotateZ(-6deg);
+    }
+
+    .landing-laptop[data-tilt-ready] {
+        transition: transform 760ms ease-out;
+    }
+
+    .landing-laptop[data-tilting] {
+        transition-duration: 260ms;
+    }
 }
 
 .landing-lid,
@@ -199,7 +196,6 @@ body:has(.landing) .content {
     position: absolute;
     inset: 0 -8%;
     background: linear-gradient(115deg, transparent 38%, #ffffff2e 39%, #ffffff04 65%, transparent 66%);
-    translate: calc(var(--pointer-x, 0px) * 2);
     content: "";
 }
 
@@ -336,38 +332,29 @@ body:has(.landing) .content {
 }
 
 .landing-slogan {
-    position: absolute;
-    z-index: 1;
-    padding: .48em .9em;
-    border-radius: 999px;
-    background: #fff;
-    box-shadow: 0 6px 22px color-mix(in srgb, var(--landing-night) 65%, transparent);
-    color: var(--landing-violet);
+    max-inline-size: min(92%, 78rem);
+    color: var(--landing-ink);
     font-family: var(--font-title);
-    font-size: clamp(.85rem, 2.35cqi, 1.55rem);
+    font-size: clamp(2rem, 5.1cqi, 5rem);
     font-weight: 700;
-    line-height: 1.25;
-    white-space: nowrap;
-    rotate: var(--slogan-angle);
-}
-
-.landing-slogan--prompt {
-    --slogan-angle: -10deg;
-    inset: 42% auto auto 13%;
-}
-
-.landing-slogan--pioneer {
-    --slogan-angle: 8deg;
-    inset: auto 13% 24% auto;
+    line-height: 1.02;
+    text-align: center;
+    text-wrap: balance;
 }
 
 .landing-caption {
     position: relative;
     z-index: 2;
     padding: 1rem var(--page-gap) max(1.25rem, env(safe-area-inset-bottom));
-    color: var(--landing-light);
+    color: var(--landing-ink);
     font-size: .9375rem;
     word-break: keep-all;
+}
+
+@media (hover: none), (max-width: 640px) {
+    .landing-stage {
+        padding-block-start: clamp(1.5rem, calc(32dvh - 8rem), 11rem);
+    }
 }
 
 @media (max-width: 640px) {
@@ -376,33 +363,12 @@ body:has(.landing) .content {
         font-size: clamp(1.75rem, 12vw, 4.75rem);
     }
 
-    .landing-float {
-        inline-size: min(72%, 78cqh);
-    }
-
-    .landing-slogan--prompt {
-        inset: 35% auto auto 7%;
-    }
-
-    .landing-slogan--pioneer {
-        inset: auto 7% 23% auto;
-    }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .landing-float {
-        animation: landing-float 5.5s ease-in-out infinite alternate;
-    }
-
     .landing-slogan {
-        animation: landing-float 4.8s ease-in-out infinite alternate;
+        font-size: clamp(1.65rem, 7.7cqi, 3rem);
     }
 
-    .landing-slogan--pioneer {
-        animation-delay: -3s;
-    }
-
-    @keyframes landing-float {
-        to { translate: 0 -12px; }
+    .landing-model {
+        inline-size: min(72%, 25rem, 59dvh);
+        margin-block-start: -.3rem;
     }
 }

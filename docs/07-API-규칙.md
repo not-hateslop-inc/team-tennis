@@ -195,3 +195,9 @@ sources의 선택 text_scope는 selected_evidence(인용 묶음) 또는 catalog_
 ### 행사 범위와 목표 반기 보완
 
 원래 질문에 명시된 행사 주제는 모델 확장 검색어로 다른 주제까지 넓히지 않는다. 행사 참가자 모집은 직원 채용이 아니며 사용자가 두 주제를 실제로 묻거나 ID를 명시하면 해당 범위를 유지한다. 준비 대상의 반기로 과거 참고 자료를 배제하지 않는다. 선택적 preparation.target_half(상반기/하반기/null)를 추가한다. 성공 화면은 catalog_only 추가 출처를 접어 표시하되 기존 sources/링크·API/권한은 유지한다. 허용표 상대 경로는 프로젝트 루트 기준이다. [실제 해커톤 테스트·허용 범위·재시작 방법](22-AI-해커톤-실테스트와-검색-범위.md)을 따른다.
+
+### 승인 역할에 맞춘 답변
+
+개인화 역할은 Profile.role에서만 결정한다. requested_department나 클라이언트 role 입력은 권한/개인화 역할이 아니다. 모든 승인 사용자의 후보 근거와 열람 범위는 동일하며 문서 검색의 부서 동점 우대는 제거했다. 직접 문서/ID·질문 맥락을 우선한 뒤 같은 원문 단위에서 역할 관련 내용을 먼저 살피도록 모델 문맥을 제공하고, 검증된 인용 순서를 서버에서 정리한다. 사실/quote/line/claim_id·계산값을 역할 때문에 바꾸지 않는다.
+
+성공 응답의 선택 personalization은 role/label/focus/mode/note/source_ids/claim_ids다. mode는 question_first/role_context/common_evidence/source_context이며 focus는 검토 관심사이고 사실 주장이 아니다. source_ids는 기존 sources, claim_ids는 검증된 sections의 ID를 참조한다. 없는 특화 근거를 만들지 않으며 공통 요약/재무 원본 안내에는 빈 claim_ids가 가능하다. answer에 짧은 관점 안내를 포함하므로 기존 UI가 그대로 표시할 수 있다. 기존 요청·출처·상태/권한/CSRF·검증·원문 전송 ID+SHA·재무 정수 계약은 유지한다. [역할별 동작·재생 평가와 한계](24-AI-역할별-답변.md)를 따른다.

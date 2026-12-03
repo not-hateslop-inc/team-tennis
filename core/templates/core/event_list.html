@@ -11,10 +11,17 @@
   {% if events %}
     <ul class="event-list">
       {% for event in events %}
-        <li data-reveal>
+        <li>
           <a class="event-link" href="{% url 'event-detail' event.id %}">
             <span class="event-id">{{ event.id }}</span>
-            <span class="event-title">{{ event.summary_title|default:event.title }}</span>
+            <span class="event-label">
+              {% if event.has_confirmed_title %}
+                <span class="event-title">{{ event.title }}</span>
+              {% else %}
+                <span class="event-title muted">행사명 미확인</span>
+                <span class="id">{% if event.material_summary %}연결 자료 · {{ event.material_summary }}{% else %}연결 자료 없음{% endif %}</span>
+              {% endif %}
+            </span>
             <span class="event-arrow link-arrow" aria-hidden="true">↗</span>
           </a>
         </li>

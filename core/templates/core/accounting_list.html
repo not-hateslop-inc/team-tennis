@@ -11,7 +11,7 @@
 </form>
 <div class="toolbar"><p>{{ page_obj.paginator.count }}건</p>{% include 'core/finance_sort.html' %}</div>
 <p class="table-scroll-note">표를 좌우로 스크롤할 수 있습니다.</p>
-<div class="table-wrap table-wrap--wide" data-reveal role="region" aria-label="회계 원본 시트 표" tabindex="0"><table><thead><tr><th scope="col">항목명 / 사용 목적 / 거래 내용</th><th scope="col">분류</th><th scope="col">{{ date_label }}</th><th scope="col">부서 / 범위</th><th scope="col" class="money">{{ amount_label }}</th><th scope="col">원본 상태</th><th scope="col">기준일</th></tr></thead><tbody>
+<div class="table-wrap table-wrap--wide" role="region" aria-label="회계 원본 시트 표" tabindex="0"><table><thead><tr><th scope="col">항목명 / 사용 목적 / 거래 내용</th><th scope="col">분류</th><th scope="col">{{ date_label }}</th><th scope="col">부서 / 범위</th><th scope="col" class="money">{{ amount_label }}</th><th scope="col">원본 상태</th><th scope="col">기준일</th></tr></thead><tbody>
 {% for row in page_obj %}<tr><td><a class="row-title" href="{% url 'accounting-detail' row.sheet row.source_key %}">{{ row.title|default:'항목명 미기록' }}</a></td><td>{{ row.category|default:'미기록' }}</td><td class="date-cell">{{ row.activity_date|date:'Y-m-d'|default:'미기록' }}</td><td>{{ row.department_label|default:'미기록' }}</td><td class="money">{{ row.display_amount|krw }}</td><td>{{ row.status|default:'미기록' }}{% if row.payment_label %}<br><span class="badge">{{ row.payment_label }}</span>{% endif %}</td><td class="date-cell">{{ row.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>{% empty %}<tr><td colspan="7" class="empty">조건에 맞는 기록이 없습니다. 검색이나 필터 조건을 확인해 주세요.</td></tr>{% endfor %}
 </tbody></table></div>{% include 'core/pagination.html' %}
 {% endblock %}

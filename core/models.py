@@ -40,6 +40,11 @@ class Event(SourceRecord):
     event_date = models.DateField(null=True, blank=True)
     source_metadata = models.JSONField(default=dict, blank=True)
 
+    @property
+    def has_confirmed_title(self):
+        title = self.title.strip()
+        return bool(title and title != self.pk)
+
 
 class Document(SourceRecord):
     id = models.CharField(primary_key=True, max_length=100)

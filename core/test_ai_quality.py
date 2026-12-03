@@ -15,6 +15,10 @@ from .models import Document,Event,Profile,FinanceRecord,ActionItem
 class QualityTests(TestCase):
     def setUp(self):
         cache.clear()
+        offline=patch.dict('os.environ',{'AI_SEMANTIC_ENABLED':'0'})
+        offline.start();self.addCleanup(offline.stop)
+        approval=patch('core.ai_semantic.approved_documents',side_effect=lambda docs:list(docs))
+        approval.start();self.addCleanup(approval.stop)
         self.user=get_user_model().objects.create_user('quality-reader')
         Profile.objects.create(user=self.user,role='education')
         self.event=Event.objects.create(id='EVT-801',title='2026 상반기 사내 워크숍')

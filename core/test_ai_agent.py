@@ -17,6 +17,11 @@ from .models import ActionItem, Document, Event, FinanceRecord, Profile
 class AgentTests(TestCase):
     def setUp(self):
         cache.clear()
+        offline=patch.dict(os.environ,{'AI_SEMANTIC_ENABLED':'0'})
+        offline.start();self.addCleanup(offline.stop)
+        # 이 클래스의 자체 작성 가상 문서만 전송 승인된 시험 자료로 취급한다.
+        approval=patch('core.ai_semantic.approved_documents',side_effect=lambda docs:list(docs))
+        approval.start();self.addCleanup(approval.stop)
         self.user = get_user_model().objects.create_user('agent-reader')
         self.profile = Profile.objects.create(user=self.user, role='operations')
         self.client.force_login(self.user)

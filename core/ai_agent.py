@@ -14,7 +14,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .document_reading import DocumentReader, EXPORT_REF, split_export
 from .finance_balance import balance_summaries
-from .ai_search import rank, concepts, normalize, words
+from .ai_search import rank, rank_queries, concepts, normalize, words
 from .ai_guard import blocked_request, safe_unit, validate_summary
 from .ai_grounding import verify
 from .permissions import documents_for, finance_for, role_for
@@ -40,7 +40,7 @@ def source(record, kind, text, **extra):
                 sha256=hashlib.sha256(text.encode()).hexdigest(), **extra)
 
 
-def retrieve(user, question, document_id=None):
+def retrieve(user, question, document_id=None, *, queries=()):
     """명시 ID/키워드 → 확정 행사 연결·정확한 원문 링크 한 단계. 관계를 저장하지 않는다."""
     docs = list(documents_for(user).prefetch_related('events').order_by('id')[:1001])
     warnings = []
@@ -57,7 +57,7 @@ def retrieve(user, question, document_id=None):
         if len(exact) == 1:
             return exact, [], warnings
     identifiers = {value.upper() for value in IDENTIFIER.findall(question)}
-    selected = rank(user, question, docs, identifiers, MAX_DOCUMENTS)
+    selected = rank_queries(user, question, docs, identifiers, MAX_DOCUMENTS,queries)
     relationships = []
     if selected:
         reader = DocumentReader(selected[0], docs)
@@ -168,8 +168,12 @@ def call_model(payload, *, deadline=None):
 
 
 @sensitive_variables()
-def summarize(user, question, docs, relationships, warnings):
-    deadline=time.monotonic()+CALL_SECONDS
+def summarize(user, question, docs, relationships, warnings, *, deadline=None, purpose=None):
+    deadline=deadline or time.monotonic()+CALL_SECONDS
+    from .ai_semantic import approved_documents
+    allowed=approved_documents(docs)
+    blocked=[d for d in docs if d not in allowed]
+    docs=allowed
     sources, units, remaining = [], {}, MAX_CONTEXT
     for doc in docs:
         text = doc.body or ''
@@ -188,12 +192,17 @@ def summarize(user, question, docs, relationships, warnings):
                       href=reverse('document-detail', args=[doc.pk]))
         sources.append(item)
         units[item['id']] = units_for(doc)
+    for doc in blocked:
+        sources.append(source(doc,'document','',text_scope='catalog_only',body_available=bool(doc.body),
+            document_date=doc.document_date,href=reverse('document-detail',args=[doc.pk])))
     result = dict(status='no_evidence', answer='확보된 원문에서 근거를 찾지 못했습니다.',
                   sources=sources, sections={'main': [], 'questions': [], 'actions': []},
                   relationships=relationships, warnings=warnings, usage=None,
                   retrieval='sqlite_explicit_links', model=None,
                   personalized_for=role_for(user), action_state='not_evaluated')
-    if not sources:
+    if not units:
+        if any(d.body for d in blocked):
+            result.update(status='unavailable',answer='참고 자료를 찾았지만 해당 원문의 전송 승인이 확인되지 않았습니다. 자료 상세에서 확인해 주세요.')
         return result
     schema = {'type': 'object', 'properties': {'selections': {'type': 'array', 'maxItems': 12,
         'items': {'type': 'object', 'properties': {'source_id': {'type': 'string'},
@@ -218,6 +227,15 @@ def summarize(user, question, docs, relationships, warnings):
             'Return empty selections if sources cannot answer. Never claim a plan was completed.'),
         input=json.dumps({'question': question, 'role_priority': role_for(user), 'sources': units}, ensure_ascii=False),
         text={'format': {'type': 'json_schema', 'name': 'evidence_selection', 'strict': True, 'schema': schema}})
+    if purpose=='preparation':
+        schema['properties']['selections']['maxItems']=3
+        fields=schema['properties']['selections']['items']['properties']
+        fields['quote']['maxLength']=180
+        fields['summary']['maxLength']=120
+        payload['instructions']+=(' For this preparation question, select at most 3 concrete past findings '
+            'in main only. Use concise quotes (at most 180 characters) and summaries (at most 120 characters). '
+            'Prefer specific causes, constraints or observed outcomes relevant to the question over topic labels. '
+            'Do not generate proposals; the application will separately invite review of these past facts.')
     try:
         if len(payload['input'].encode()) > 100000:
             raise AgentUnavailable('입력 상한 100KB를 초과했습니다. 원문 근거만 제공합니다.')
@@ -226,6 +244,8 @@ def summarize(user, question, docs, relationships, warnings):
         selections = output.get('selections') if isinstance(output, dict) else None
         if not isinstance(selections, list) or len(selections) > 12 or set(output)!={'selections'}:
             raise AgentUnavailable('AI 응답 형식 확인 실패. 원문 근거만 제공합니다.')
+        if purpose=='preparation' and len(selections)>3:
+            raise AgentUnavailable('준비 요약 출력 상한을 초과했습니다. 자료 상세를 확인해 주세요.')
         claims=[];rejected=0
         for selection in selections:
             if not isinstance(selection, dict) or set(selection)-{'source_id','quote','category','summary'}:
@@ -233,6 +253,9 @@ def summarize(user, question, docs, relationships, warnings):
             key, quote, kind = (selection.get(field) for field in ('source_id', 'quote', 'category'))
             if not isinstance(key, str) or not isinstance(quote, str) or not isinstance(kind, str):
                 raise AgentUnavailable('AI 출처 검증 실패. 원문 근거만 제공합니다.')
+            if purpose=='preparation' and (kind!='main' or len(quote)>180 or
+                    not isinstance(selection.get('summary'),str) or len(selection['summary'])>120):
+                raise AgentUnavailable('준비 요약 형식 확인 실패. 자료 상세를 확인해 주세요.')
             match = next((u for u in units.get(key, []) if u['category'] == kind and quote.strip()
                           and quote in u['text'] and (kind != 'actions' or quote == u['text'])), None)
             if not match or kind not in result['sections']:
@@ -364,7 +387,13 @@ def ask(user, question, document_id=None, context_refs=()):
         result['clarification_required']=True
         return result
     from .ai_preparation import preparation_intent, reference_events, briefing, question_period
-    if preparation_intent(question):
+    deadline=time.monotonic()+CALL_SECONDS
+    semantic=None
+    if not document_id and not context_refs and not IDENTIFIER.search(question):
+        from .ai_semantic import interpret
+        semantic=interpret(question,call_model,deadline)
+    search_question=question+' '+semantic['query'] if semantic and semantic['query'] else question
+    if preparation_intent(question) or (semantic and semantic['purpose']=='preparation'):
         scoped_topic = concepts(question) & {'hackathon','workshop','recruitment','collaboration'}
         previous_docs = [r['id'] for r in context_refs if r['kind']=='document'] if not scoped_topic else []
         selected = document_id
@@ -372,8 +401,14 @@ def ask(user, question, document_id=None, context_refs=()):
                          if documents_for(user).filter(pk=key).exists()]
         if not selected and len(explicit_docs)==1:
             selected=explicit_docs[0]
-        events = [] if selected or previous_docs else reference_events(question,event_matches)
-        return briefing(user,question,events,selected,previous_docs)
+        events = [] if selected or previous_docs else reference_events(search_question,event_matches)
+        result=briefing(user,question,events,selected,previous_docs,search_question=search_question,deadline=deadline,
+                        queries=semantic['queries'] if semantic else ())
+        if semantic:
+            result['query_interpretation']='model_question_only'
+            result['usage']={k:(result.get('usage') or {}).get(k,0)+semantic['usage'].get(k,0)
+                             for k in set(result.get('usage') or {})|set(semantic['usage'])}
+        return result
     if not document_id and not context_refs and not IDENTIFIER.search(question):
         from .ai_context import FOLLOWUP
         if FOLLOWUP.search(question.strip()) or words(question)<={'회고','행사','정산','교육','운영'}:
@@ -381,7 +416,7 @@ def ask(user, question, document_id=None, context_refs=()):
             result['clarification_required']=True
             return result
     context_ids=[r['id'] for r in context_refs if r['kind'] in {'document','event','finance'}]
-    scoped_question=question+' '+ ' '.join(context_ids) if context_ids else question
+    scoped_question=search_question+' '+ ' '.join(context_ids) if context_ids else search_question
     events=event_matches(scoped_question) if not document_id else []
     # 정확한 단일 행사 사실이 필요할 때만 확인한다. 먼저 열람 가능한 자료를 제시한다.
     question_date,target_year=question_period(question)
@@ -402,6 +437,7 @@ def ask(user, question, document_id=None, context_refs=()):
         result['sources'] += [source(e,'event','',text_scope='catalog_only',event_date=e.event_date,
             href=reverse('event-detail',args=[e.pk])) for e in references[:6]]
         result['clarification_required']=True
+        if semantic:result.update(usage=semantic['usage'],query_interpretation='model_question_only')
         return result
     query=scoped_question
     if len(events)==1 and not IDENTIFIER.search(scoped_question):query+=' '+events[0].pk
@@ -410,14 +446,20 @@ def ask(user, question, document_id=None, context_refs=()):
     document_intent=bool(document_id or intent & {'retrospective','actions','security','draft'}
                          or re.search(r'회고|요약|문서|내용|원인|설명|맥락|준비|개선',question))
     if financial and not document_intent:
-        return finance_answer(user,scoped_question,[event.pk for event in events])
+        result=finance_answer(user,scoped_question,[event.pk for event in events])
+        if semantic:result.update(usage=semantic['usage'],query_interpretation='model_question_only')
+        return result
     context_documents=[ref['id'] for ref in context_refs if ref['kind']=='document']
     if context_documents:
         docs=list(documents_for(user).filter(pk__in=context_documents).prefetch_related('events').order_by('pk'))
         relations=[];warnings=[]
     else:
-        docs,relations,warnings=retrieve(user,query,document_id)
-    result=summarize(user,question,docs,relations,warnings)
+        docs,relations,warnings=retrieve(user,query,document_id,queries=semantic['queries'] if semantic else ())
+    result=summarize(user,question,docs,relations,warnings,deadline=deadline)
+    if semantic:
+        result['query_interpretation']='model_question_only'
+        result['usage']={k:(result.get('usage') or {}).get(k,0)+semantic['usage'].get(k,0)
+                         for k in set(result.get('usage') or {})|set(semantic['usage'])}
     result['retrieval']='local_concepts_idf_chargrams_explicit_links'
     if financial:
         finance=finance_answer(user,scoped_question,[event.pk for event in events])

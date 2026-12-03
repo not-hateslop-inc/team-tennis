@@ -15,6 +15,8 @@ from .models import Document, Event, FinanceRecord, Profile, ActionItem
 class PreparationTests(TestCase):
     def setUp(self):
         cache.clear()
+        offline=patch.dict('os.environ',{'AI_SEMANTIC_ENABLED':'0','AI_APPROVED_SOURCES_FILE':''})
+        offline.start();self.addCleanup(offline.stop)
         self.user = get_user_model().objects.create_user('preparation-reader')
         Profile.objects.create(user=self.user, role='education')
         self.old = Event.objects.create(id='EVT-881', title='2025 사내 해커톤', event_date=date(2025, 10, 1))
@@ -45,7 +47,7 @@ class PreparationTests(TestCase):
         for question in questions:
             with self.subTest(question=question), patch('core.ai_agent.call_model') as model:
                 result=ai_agent.ask(self.user,question)
-                self.assertEqual(result['status'],'answered')
+                self.assertEqual(result['status'],'unavailable')
                 self.assertNotIn('clarification_required',result)
                 self.assertEqual(result['answer_mode'],'evidence_preparation')
                 sources={s['id']:s for s in result['sources']}
@@ -111,8 +113,8 @@ class PreparationTests(TestCase):
         self.doc.body='# 과거 방식\n발표 자료와 환경 점검을 별도로 관리하지 않았다.'
         self.doc.save()
         result=ai_agent.ask(self.user,'준비할 때 고려할 점',self.doc.pk)
-        self.assertIn('관리하지 않았다',result['preparation']['considerations'][0]['quote'])
-        self.assertNotIn('관리했습니다',result['preparation']['considerations'][0]['fact'])
+        self.assertEqual(result['preparation']['considerations'],[])
+        self.assertEqual(result['sources'][0]['text_scope'],'catalog_only')
 
     def test_explicit_event_does_not_inherit_other_event_context_or_ambiguous_ordinal(self):
         refs=[{'kind':'document','id':self.doc.pk}]

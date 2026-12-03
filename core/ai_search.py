@@ -89,3 +89,14 @@ def rank(user,question,docs,identifiers,limit):
         scores.append((score,doc))
     scores.sort(key=lambda pair:(-pair[0],pair[1].department!=role_for(user),str(pair[1].pk)))
     return [doc for _,doc in scores[:limit]]
+
+
+def rank_queries(user,question,docs,identifiers,limit,queries=()):
+    """의미 확장어를 한 긴 문장으로 합쳐 희석하지 않고 각 검색 순위를 합친다."""
+    if not queries or identifiers:return rank(user,question,docs,identifiers,limit)
+    scores={};records={}
+    for query in dict.fromkeys([question,*queries[:6]]):
+        for position,doc in enumerate(rank(user,query,docs,set(),limit),1):
+            scores[doc.pk]=scores.get(doc.pk,0)+1/(60+position)
+            records[doc.pk]=doc
+    return [records[key] for key in sorted(scores,key=lambda k:(-scores[k],str(k)))[:limit]]

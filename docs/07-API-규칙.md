@@ -201,3 +201,5 @@ sources의 선택 text_scope는 selected_evidence(인용 묶음) 또는 catalog_
 개인화 역할은 Profile.role에서만 결정한다. requested_department나 클라이언트 role 입력은 권한/개인화 역할이 아니다. 모든 승인 사용자의 후보 근거와 열람 범위는 동일하며 문서 검색의 부서 동점 우대는 제거했다. 직접 문서/ID·질문 맥락을 우선한 뒤 같은 원문 단위에서 역할 관련 내용을 먼저 살피도록 모델 문맥을 제공하고, 검증된 인용 순서를 서버에서 정리한다. 사실/quote/line/claim_id·계산값을 역할 때문에 바꾸지 않는다.
 
 성공 응답의 선택 personalization은 role/label/focus/mode/note/source_ids/claim_ids다. mode는 question_first/role_context/common_evidence/source_context이며 focus는 검토 관심사이고 사실 주장이 아니다. source_ids는 기존 sources, claim_ids는 검증된 sections의 ID를 참조한다. 없는 특화 근거를 만들지 않으며 공통 요약/재무 원본 안내에는 빈 claim_ids가 가능하다. answer에 짧은 관점 안내를 포함하므로 기존 UI가 그대로 표시할 수 있다. 기존 요청·출처·상태/권한/CSRF·검증·원문 전송 ID+SHA·재무 정수 계약은 유지한다. [역할별 동작·재생 평가와 한계](24-AI-역할별-답변.md)를 따른다.
+
+역할 실호출 보완에서는 같은 허용 원문의 preferred source ID/행 번호와 제목·작성일을 모델 내부 입력에 명시한다. API 입력/출력 필드를 추가하는 것은 아니다. 원문 단위에 없는 예산·승인·지급/잔액 의미나 문서 모델의 통화 금액은 서버가 거부한다. 요약의 연도는 같은 원문의 제목 또는 명시적인 작성 연도 근거로만 보완하며 작성일을 행사일로 자동 해석하지 않는다. 기존 정확한 인용과 독립 검증을 유지하고 검증에서 제외된 문장을 경고한다. [네 역할 실제 호출·토큰·발견한 오류와 한계](25-AI-네-역할-실호출-비교.md)를 따른다.

@@ -36,6 +36,14 @@ def concepts(value):
     return {key for key,aliases in CONCEPTS.items() if any(re.sub(r'\s+','',a) in value for a in aliases)}
 
 
+def event_topics(value):
+    scope=concepts(value) & {'hackathon','workshop','recruitment','collaboration'}
+    # 행사 참가자 모집은 직원 채용이라는 새 주제를 뜻하지 않는다.
+    if len(scope)>1 and 'recruitment' in scope and not re.search(r'채용|면접|입사|직원|인재',value):
+        scope.remove('recruitment')
+    return scope
+
+
 def words(value):
     tokens=re.findall(r'[가-힣a-z0-9_-]{2,}',normalize(value))
     return {stem for token in tokens if (stem:=re.sub(r'(에서는|에서|으로|에게|했던|했던데|했던지|했던가|은|는|을|를|의|과|와|이|가)$','',token)) not in STOP and len(stem)>1}

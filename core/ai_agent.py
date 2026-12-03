@@ -14,7 +14,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .document_reading import DocumentReader, EXPORT_REF, split_export
 from .finance_balance import balance_summaries
-from .ai_search import rank, rank_queries, concepts, normalize, words
+from .ai_search import rank, rank_queries, concepts, normalize, words, event_topics
 from .ai_guard import blocked_request, safe_unit, validate_summary
 from .ai_grounding import verify
 from .permissions import documents_for, finance_for, role_for
@@ -348,16 +348,18 @@ def finance_answer(user, question, event_ids=()):
                 retrieval='sqlite_finance', model=None, usage=None, personalized_for=role_for(user), action_state='not_applicable')
 
 
-def event_matches(question):
+def event_matches(question, *, topic_question=None):
     from .models import Event
     ids={key.upper() for key in IDENTIFIER.findall(question) if key.upper().startswith('EVT-')}
     if ids:return list(Event.objects.filter(pk__in=ids).order_by('pk'))
-    q=normalize(question); qc=concepts(q)
-    scope=qc & {'hackathon','workshop','recruitment','collaboration'}
+    q=normalize(question)
+    scope=event_topics(topic_question or question) or event_topics(question)
     matches=[]
     for event in Event.objects.exclude(title__startswith='EVT-'):
         title=normalize(event.title)
-        if not (len(title)>=5 and title in q or scope and scope & concepts(title)):continue
+        title_scope=event_topics(title)
+        if scope and not scope & title_scope:continue
+        if not (len(title)>=5 and title in q or scope and scope & title_scope):continue
         years=set(re.findall(r'20\d{2}',q))
         if years and not any(year in title for year in years):continue
         if '상반기' in q and '상반기' not in title:continue
@@ -401,7 +403,7 @@ def ask(user, question, document_id=None, context_refs=()):
                          if documents_for(user).filter(pk=key).exists()]
         if not selected and len(explicit_docs)==1:
             selected=explicit_docs[0]
-        events = [] if selected or previous_docs else reference_events(search_question,event_matches)
+        events = [] if selected or previous_docs else reference_events(question,event_matches,search_question=search_question)
         result=briefing(user,question,events,selected,previous_docs,search_question=search_question,deadline=deadline,
                         queries=semantic['queries'] if semantic else ())
         if semantic:
@@ -417,7 +419,7 @@ def ask(user, question, document_id=None, context_refs=()):
             return result
     context_ids=[r['id'] for r in context_refs if r['kind'] in {'document','event','finance'}]
     scoped_question=search_question+' '+ ' '.join(context_ids) if context_ids else search_question
-    events=event_matches(scoped_question) if not document_id else []
+    events=event_matches(scoped_question,topic_question=question) if not document_id else []
     # 정확한 단일 행사 사실이 필요할 때만 확인한다. 먼저 열람 가능한 자료를 제시한다.
     question_date,target_year=question_period(question)
     future_requested=bool(target_year and target_year>question_date.year and re.search(r'금액|얼마|예산|승인|일정|지급|잔액|잔고|가용',question))
@@ -440,7 +442,7 @@ def ask(user, question, document_id=None, context_refs=()):
         if semantic:result.update(usage=semantic['usage'],query_interpretation='model_question_only')
         return result
     query=scoped_question
-    if len(events)==1 and not IDENTIFIER.search(scoped_question):query+=' '+events[0].pk
+    if events and not IDENTIFIER.search(scoped_question):query+=' '+' '.join(e.pk for e in events)
     intent=concepts(question)
     financial=bool((context_refs and any(r['kind'] in {'finance','accounting'} for r in context_refs) and not any(r['kind']=='document' for r in context_refs)) or intent & {'finance','balance'} or re.search(r'\b(?:CLM|PAY|TXN|BUD)-',question,re.I))
     document_intent=bool(document_id or intent & {'retrospective','actions','security','draft'}

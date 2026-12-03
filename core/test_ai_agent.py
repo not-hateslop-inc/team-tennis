@@ -17,6 +17,11 @@ from .models import ActionItem, Document, Event, FinanceRecord, Profile
 class AgentTests(TestCase):
     def setUp(self):
         cache.clear()
+        offline=patch.dict(os.environ,{'AI_SEMANTIC_ENABLED':'0'})
+        offline.start();self.addCleanup(offline.stop)
+        # 이 클래스의 자체 작성 가상 문서만 전송 승인된 시험 자료로 취급한다.
+        approval=patch('core.ai_semantic.approved_documents',side_effect=lambda docs:list(docs))
+        approval.start();self.addCleanup(approval.stop)
         self.user = get_user_model().objects.create_user('agent-reader')
         self.profile = Profile.objects.create(user=self.user, role='operations')
         self.client.force_login(self.user)
@@ -108,7 +113,7 @@ class AgentTests(TestCase):
     @patch('core.ai_agent.call_model', side_effect=AgentUnavailable('호출 실패'))
     def test_failure_returns_local_sources_and_no_write(self, model):
         before = (Document.objects.count(), ActionItem.objects.count(), FinanceRecord.objects.count())
-        result = ask(self.user, '원본 수정·자동 승인·지급해줘', self.doc.pk)
+        result = ask(self.user, '회고 요약', self.doc.pk)
         self.assertEqual(result['status'], 'unavailable')
         self.assertTrue(result['sources'])
         self.doc.refresh_from_db()

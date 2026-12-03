@@ -20,9 +20,9 @@ class Command(BaseCommand):
         if user is None or not role_for(user):
             raise CommandError('승인된 로컬 계정이 필요합니다.')
         tests = [
-            ('EVT-011 워크숍 사고와 운영 교육 후속 조치', {'bb6f2e9d5ebf83948a508129e4bb0921', '6f2f2e9d5ebf8314a3e48145e6f4f3b3'}),
+            ('EVT-011 워크숍 사고와 운영 교육 후속 조치', {'OPS-024'}),
             ('2026 상반기 교육 회고 요약', {'bb6f2e9d5ebf83948a508129e4bb0921'}),
-            ('OPS-027 회고 요약', set()),
+            ('OPS-027 회고 요약', {'OPS-027'}),
         ]
         results = []
         for question, expected in tests:

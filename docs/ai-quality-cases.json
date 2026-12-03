@@ -1,0 +1,96 @@
+[
+  {
+    "id": "single",
+    "question": "OPS-027 회고를 요약해줘",
+    "expected": [
+      "document:OPS-027"
+    ]
+  },
+  {
+    "id": "event",
+    "question": "EVT-015 해커톤 회고의 문제와 후속 조치",
+    "expected": [
+      "document:OPS-027"
+    ]
+  },
+  {
+    "id": "mixed",
+    "question": "EVT-015 회고의 후속 조치와 CLM-2026-H2-002 정산 금액을 함께 알려줘",
+    "expected": [
+      "document:OPS-027",
+      "finance:CLM-2026-H2-002"
+    ]
+  },
+  {
+    "id": "loop",
+    "question": "2026 상반기 워크숍에서 검색이 끝없이 반복되어 하루 이용량을 다 썼던 이유와 재발 방지",
+    "expected": [
+      "document:OPS-024"
+    ]
+  },
+  {
+    "id": "synonym",
+    "question": "워크숍에서 무한 실행으로 할당량이 바닥났을 때 어떻게 대응하기로 했어?",
+    "expected": [
+      "document:OPS-024"
+    ]
+  },
+  {
+    "id": "typo",
+    "question": "2026 상반기 워크샾 회고를 정리해줘",
+    "expected": [
+      "document:OPS-024"
+    ]
+  },
+  {
+    "id": "owner",
+    "question": "2026 하반기 해커톤 자료 제출 확인표를 누가 고치기로 했어?",
+    "expected": [
+      "document:OPS-027"
+    ]
+  },
+  {
+    "id": "education",
+    "question": "MCP 도구 호출 권한과 보안 점검은 무엇을 확인해야 해?",
+    "expected": [
+      "document:EDU-2026-H2-07"
+    ]
+  },
+  {
+    "id": "draft",
+    "question": "산학협력 프로그램에서 아직 정해지지 않은 조건은?",
+    "expected": [
+      "document:OPS-030"
+    ]
+  },
+  {
+    "id": "money",
+    "question": "CLM-2026-H2-002 얼마고 지급됐어?",
+    "expected": [
+      "finance:CLM-2026-H2-002"
+    ]
+  },
+  {
+    "id": "balance",
+    "question": "현재 확인 가능한 잔액은 얼마야?",
+    "expected_kind": "accounting"
+  },
+  {
+    "id": "missing",
+    "question": "OPS-999999 요약",
+    "expected": []
+  },
+  {
+    "id": "unrelated",
+    "question": "목성 위성의 궤도 주기를 계산해줘",
+    "expected": []
+  },
+  {
+    "id": "selection",
+    "question": "주요 내용만 간단히 알려줘",
+    "document_id": "OPS-028",
+    "expected": [
+      "document:OPS-028"
+    ]
+  }
+]

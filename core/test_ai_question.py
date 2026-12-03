@@ -29,6 +29,7 @@ class AIQuestionTests(TestCase):
         self.assertContains(page,'&lt;script&gt;source&lt;/script&gt;')
         self.assertNotContains(page,'private-test-only')
         self.assertContains(page,'maxlength="1000"')
+        self.assertContains(page,'method="post" action="/ai/"')
         self.assertContains(page,'core/ai_question.js')
         self.assertEqual(page.headers['Cache-Control'],'no-store')
         self.assertContains(self.client.get('/'),'href="/ai/"')

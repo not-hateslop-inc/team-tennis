@@ -1,0 +1,8 @@
+[
+  {"id":"next-year-hackathon","question":"내년 해커톤을 준비하기 위해서 고려해야 할 사항이 뭐야?","expected":["document:OPS-025","document:OPS-027","document:EDU-2026-H2-07","finance:CLM-2026-H2-002"]},
+  {"id":"typo-and-paraphrase","question":"다음 해 해커턴 준비할 때 뭘 챙겨야 해?","expected":["document:OPS-025","document:OPS-027"]},
+  {"id":"future-year-not-source-filter","question":"2027년 상반기 해커톤 계획을 세우는 걸 도와줘","expected":["document:OPS-025","document:OPS-015"]},
+  {"id":"no-year-needed","question":"해커톤은 어떻게 준비하면 좋을까?","expected":["document:OPS-025","document:OPS-027"]},
+  {"id":"mixed-cost-preparation","question":"내년 해커톤 준비할 때 운영과 보안, 비용에서 고려할 점을 알려줘","expected":["document:OPS-025","document:EDU-2026-H2-03","finance:CLM-2026-H2-002"]},
+  {"id":"exact-financial-fact-needs-selection","question":"해커톤 승인 금액은 얼마야?","expected":["document:OPS-025","event:EVT-015","event:EVT-003"]}
+]

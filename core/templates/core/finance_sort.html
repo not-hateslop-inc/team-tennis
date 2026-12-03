@@ -1,4 +1,13 @@
-<form method="get" class="sheet-filters" aria-label="재무 정렬" data-auto-sort>
-{% for key,value in request.GET.items %}{% if key != 'sort' and key != 'page' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
-<label>정렬 <select name="sort"><option value="date_desc"{% if sort == 'date_desc' %} selected{% endif %}>날짜 최신순</option><option value="date_asc"{% if sort == 'date_asc' %} selected{% endif %}>날짜 과거순</option><option value="title"{% if sort == 'title' %} selected{% endif %}>항목명</option><option value="amount_desc"{% if sort == 'amount_desc' %} selected{% endif %}>금액 내림차순</option></select></label><noscript><button>정렬 적용</button></noscript>
+<form method="get" class="finance-sort" aria-label="재무 정렬" data-auto-sort>
+  {% for key,value in request.GET.items %}{% if key != 'sort' and key != 'page' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+  <label class="sort-control">
+    <span>정렬</span>
+    <select name="sort">
+      <option value="date_desc"{% if sort == 'date_desc' %} selected{% endif %}>날짜 최신순</option>
+      <option value="date_asc"{% if sort == 'date_asc' %} selected{% endif %}>날짜 과거순</option>
+      <option value="title"{% if sort == 'title' %} selected{% endif %}>항목명</option>
+      <option value="amount_desc"{% if sort == 'amount_desc' %} selected{% endif %}>금액 내림차순</option>
+    </select>
+  </label>
+  <noscript><button type="submit">정렬 적용</button></noscript>
 </form>

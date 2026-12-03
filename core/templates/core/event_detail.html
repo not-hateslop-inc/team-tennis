@@ -2,35 +2,36 @@
 {% block title %}{{ event.title }}{% endblock %}
 {% block scripts %}<script src="{% static 'core/team/review.js' %}" defer></script>{% endblock %}
 {% block content %}
-<a class="back" href="{% url 'event-list' %}">← 행사 목록</a>
+<a class="back" href="{% url 'event-list' %}"><span class="link-arrow link-arrow--back" aria-hidden="true">←</span> 행사 목록</a>
 <section class="hero" aria-labelledby="event-title">
   <div class="hero-copy">
-    <p class="eyebrow"><span class="signal" aria-hidden="true"></span> 행사 아카이브 / {{ event.id }}</p>
+    {% if event.title != event.id %}<p class="event-id">{{ event.id }}</p>{% endif %}
     <h1 id="event-title">{{ event.title }}</h1>
     <p class="hero-description">운영·교육 자료와 담당 확인 사항을 살펴보세요.</p>
-    <p>행사 기준일 {{ event.event_date|date:'Y-m-d'|default:'미기록' }}</p>
-    <a class="button primary hero-button" href="#actions">확인 사항 열기 ↘</a>
+    <a class="button primary hero-button" href="#actions">확인 사항 열기 <span class="link-arrow link-arrow--down" aria-hidden="true">↓</span></a>
   </div>
-  <div class="hero-figure" aria-hidden="true"></div>
+  {% include 'core/cover.html' %}
 </section>
 <dl class="summary" aria-label="검토 현황">
   <div><dt>전체 확인 사항</dt><dd id="action-count">{{ actions|length }}</dd></div>
   <div><dt>미검토</dt><dd id="unreviewed-count">{{ unreviewed_count }}</dd></div>
   <div><dt>확인</dt><dd id="confirmed-count">{{ confirmed_count }}</dd></div>
 </dl>
-<section class="panel">{% include 'core/source.html' with record=event %}</section>
+{% if event.as_of or event.source_reference or event.source_url %}
+<section class="panel">{% include 'core/source.html' with record=event hide_status=True %}</section>
+{% endif %}
 <section class="section" id="materials" aria-labelledby="materials-title">
-  <div class="section-header"><h2 id="materials-title">운영·교육 자료</h2><a href="{% url 'document-list' %}">전체 자료 보기 →</a></div>
+  <div class="section-header"><h2 id="materials-title">운영·교육 자료</h2><a href="{% url 'document-list' %}">전체 자료 보기 <span class="link-arrow" aria-hidden="true">→</span></a></div>
   <ul class="clean">{% for document in documents %}
     <li><a class="row-title" href="{% url 'document-detail' document.id %}">{{ document.title }}</a><span class="id">{% if document.human_id %}{{ document.human_id }} · {% endif %}{{ document.get_department_display }}</span></li>
   {% empty %}<li class="empty">연결된 문서 없음</li>{% endfor %}</ul>
 </section>
 <section class="section" id="finance" aria-labelledby="finance-title">
-  <div class="section-header"><h2 id="finance-title">조회 가능한 재무 기록</h2><a href="{% url 'finance-list' %}">전체 기록 보기 →</a></div>
-
-  <div class="table-wrap"><table><thead><tr><th>항목명 · 종류</th><th>부서</th><th>원본 금액</th><th>지급 확인</th><th>기준일</th></tr></thead><tbody>
-  {% for record in records %}<tr><td><a class="row-title" href="{% url 'finance-detail' record.id %}">{{ record.display_title|default:'항목명 미기록' }}</a><span class="id">{{ record.id }} · {{ record.kind_label }}</span></td><td>{{ record.get_department_display }}</td><td class="money">{{ record.amount_krw|krw }}</td><td><span class="badge {{ record.source_details.payment_status }}">{{ record.payment_label }}</span><br><span class="id">원본 {{ record.status|default_if_none:'미기록' }}</span></td><td>{{ record.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>
-  {% empty %}<tr><td colspan="5" class="empty">등록된 재무 기록 없음</td></tr>{% endfor %}
+  <div class="section-header"><h2 id="finance-title">조회 가능한 재무 기록</h2><a href="{% url 'finance-list' %}">전체 기록 보기 <span class="link-arrow" aria-hidden="true">→</span></a></div>
+  <p class="table-scroll-note">표를 좌우로 스크롤할 수 있습니다.</p>
+<div class="table-wrap table-wrap--wide" role="region" aria-label="행사 재무 기록 표" tabindex="0"><table><thead><tr><th scope="col">항목명 · 종류</th><th scope="col">부서</th><th scope="col" class="money">원본 금액</th><th scope="col">지급 확인</th><th scope="col">기준일</th></tr></thead><tbody>
+  {% for record in records %}<tr><td><a class="row-title" href="{% url 'finance-detail' record.id %}">{{ record.display_title|default:'항목명 미기록' }}</a><span class="id">{{ record.id }} · {{ record.kind_label }}</span></td><td>{{ record.get_department_display }}</td><td class="money">{{ record.amount_krw|krw }}</td><td><span class="badge {{ record.source_details.payment_status }}">{{ record.payment_label }}</span><br><span class="id">원본 {{ record.status|default_if_none:'미기록' }}</span></td><td class="date-cell">{{ record.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="empty">등록된 재무 기록이 없습니다.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 <section class="section" id="actions" aria-labelledby="actions-title">
@@ -38,7 +39,7 @@
   {% for action in actions %}<article class="action-row" id="action-{{ action.pk }}" data-review-status="{{ action.review_status }}">
     <div><div class="action-heading"><h3>{{ action.description }}</h3><span class="status" data-status-badge>{{ action.get_review_status_display }}</span></div>
       <p class="action-meta">{% if action.assignee %}담당 {{ action.assignee.get_full_name|default:action.assignee.username }}{% else %}담당 확인 필요{% endif %}</p>
-      {% if action.source_document %}<details class="evidence"><summary>근거 문서</summary><p><a href="{% url 'document-detail' action.source_document_id %}">{{ action.source_document.title }} →</a></p>{% if action.source_excerpt %}<blockquote>{{ action.source_excerpt }}</blockquote>{% endif %}</details>{% else %}<p class="action-meta">근거 원문 확인 필요</p>{% endif %}
+      {% if action.source_document %}<details class="evidence"><summary>근거 문서</summary><p><a href="{% url 'document-detail' action.source_document_id %}">{{ action.source_document.title }} <span class="link-arrow" aria-hidden="true">→</span></a></p>{% if action.source_excerpt %}<blockquote>{{ action.source_excerpt }}</blockquote>{% endif %}</details>{% else %}<p class="action-meta">근거 원문 확인 필요</p>{% endif %}
     </div>
     {% if action.pk in editable_action_ids %}<form class="review-form" method="post" action="{% url 'review-action-form' event.id action.pk %}" data-update-url="/api/v1/actions/{{ action.pk }}/">{% csrf_token %}
       <label class="sr-only" for="status-{{ action.pk }}">{{ action.description }} 검토 상태</label><select id="status-{{ action.pk }}" name="review_status">{% for value, label in statuses %}<option value="{{ value }}"{% if action.review_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="button save-button" type="submit">저장 ↗</button><p class="form-feedback" role="status"></p>

@@ -1,0 +1,42 @@
+{% extends 'core/base.html' %}{% load static %}
+{% block title %}업무 자료실{% endblock %}
+{% block brand_label %}{% endblock %}
+{% block scripts %}
+  <link rel="stylesheet" href="{% static 'core/landing.css' %}">
+  <script src="{% static 'core/landing.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+<section class="landing" aria-labelledby="landing-title">
+  <h1 id="landing-title">nothateslop inc.</h1>
+  <div class="landing-stage" data-pointer-scene>
+    <div class="landing-shadow" aria-hidden="true"></div>
+    <div class="landing-model" data-pointer-layer aria-hidden="true">
+      <div class="landing-float">
+        <div class="landing-laptop">
+          <div class="landing-lid">
+            <div class="landing-lid-face landing-lid-front">
+              <div class="landing-display"><span class="landing-display-art"></span></div>
+            </div>
+            <div class="landing-lid-face landing-lid-back"></div>
+            <span class="landing-case-rim"></span>
+          </div>
+          <div class="landing-hinge"></div>
+          <div class="landing-laptop-deck">
+            <div class="landing-deck-face landing-deck-top">
+              <span class="landing-keyboard"></span>
+              <span class="landing-trackpad"></span>
+            </div>
+            <div class="landing-deck-face landing-deck-bottom"></div>
+            <span class="landing-case-rim"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="landing-slogan landing-slogan--prompt">Prompt The Future</p>
+    <p class="landing-slogan landing-slogan--pioneer">Be The Pioneer</p>
+  </div>
+  <div class="landing-caption">
+    <p>행사·문서·재무·채용 기록을 한곳에서 찾으세요.</p>
+  </div>
+</section>
+{% endblock %}

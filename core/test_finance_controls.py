@@ -41,6 +41,7 @@ class FinanceControlTests(TestCase):
             page=self.client.get(path,{'q':'<확인>','category':'교통','department':'operations','sort':'title','page':'2'})
             parser=Forms();parser.feed(page.content.decode())
             sort_form=next(form for form in parser.forms if 'data-auto-sort' in form['attrs'])
+            self.assertEqual(sort_form['attrs']['class'], 'finance-sort')
             self.assertEqual(sort_form['attrs']['method'],'get')
             self.assertEqual(sort_form['inputs']['q'],'<확인>')
             self.assertEqual(sort_form['inputs']['category'],'교통')

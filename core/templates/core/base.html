@@ -1,4 +1,67 @@
-{% load static %}<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}업무 자료실{% endblock %} · 헤이트슬롭</title><link rel="stylesheet" href="{% static 'core/team/desk.css' %}"><link rel="stylesheet" href="{% static 'core/app.css' %}"><link rel="stylesheet" href="{% static 'core/team/integration.css' %}">{% block scripts %}{% endblock %}</head>
-<body><header class="topbar"><a class="brand" href="{% url 'event-list' %}"><span class="brand-mark" aria-hidden="true">✳</span> HATESLOP<span class="brand-dot">.</span> <small>업무 자료실</small></a><div class="account">{% if user.is_authenticated %}<span>{{ user.get_full_name|default:user.username }}</span><span class="badge">{{ workspace_role_label }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% else %}<a href="{% url 'login' %}">로그인</a><a href="{% url 'signup' %}">회원가입</a>{% endif %}</div></header>
-<div class="{% if workspace_role %}shell{% else %}guest-shell{% endif %}">{% if workspace_role %}<nav class="sidebar" aria-label="자료 메뉴"><p>Workspace</p><a {% if active_section == 'events' %}class="active" aria-current="page"{% endif %} href="{% url 'event-list' %}">행사</a><a {% if active_section == 'documents' %}class="active" aria-current="page"{% endif %} href="{% url 'document-list' %}">문서 · 교육 자료</a><a {% if active_section == 'finance' %}class="active" aria-current="page"{% endif %} href="{% url 'finance-list' %}">재무 기록</a>{% if can_recruitment %}<a {% if active_section == 'recruitment' %}class="active" aria-current="page"{% endif %} href="{% url 'recruitment-list' %}">채용 기록</a>{% else %}<span class="locked">채용 기록 · 접근 제한</span>{% endif %}<a {% if active_section == 'ai' %}class="active" aria-current="page"{% endif %} href="{% url 'ai-question' %}">AI 질문</a></nav>{% endif %}
-<main class="content" id="main">{% for message in messages %}<div class="notice" role="status">{{ message }}</div>{% endfor %}{% block content %}{% endblock %}</main></div></body></html>
+{% load static %}
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}work homepage{% endblock %} · nothateslop inc.</title>
+  <link rel="stylesheet" href="{% static 'core/app.css' %}">
+  <script src="{% static 'core/navigation.js' %}" defer></script>
+  <script src="{% static 'core/motion.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body{% if workspace_role %} data-workspace-role="{{ workspace_role }}"{% endif %}>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="scroll-progress" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{% url 'event-list' %}">
+        <span class="brand-name">nothateslop.inc</span>{% block brand_label %}<small>업무 자료실</small>{% endblock %}
+      </a>
+      <div class="account">
+        {% if user.is_authenticated %}
+          <span class="account-name">{{ user.get_full_name|default:user.username }}</span>
+          <span class="badge">{{ workspace_role_label }}</span>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}<button type="submit">로그아웃</button>
+          </form>
+        {% else %}
+          {% if request.resolver_match.url_name != 'login' %}
+            <a class="button guest-login" href="{% url 'login' %}">로그인 <span class="link-arrow" aria-hidden="true">→</span></a>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </header>
+  <div class="{% if workspace_role %}shell{% else %}guest-shell{% endif %}">
+    {% if workspace_role %}
+      <div class="workspace-menu">
+        <button class="workspace-menu-toggle" type="button" aria-controls="workspace-links" aria-expanded="false" hidden>메뉴</button>
+        <div class="workspace-menu-links" id="workspace-links">
+          <div class="workspace-menu-content">
+            <nav class="sidebar" aria-label="자료 메뉴">
+              <p>메뉴</p>
+              <a{% if active_section == 'events' %} class="active" aria-current="page"{% endif %} href="{% url 'event-list' %}">행사</a>
+              <a{% if active_section == 'documents' %} class="active" aria-current="page"{% endif %} href="{% url 'document-list' %}">문서 · 교육 자료</a>
+              <a{% if active_section == 'finance' %} class="active" aria-current="page"{% endif %} href="{% url 'finance-list' %}">재무 기록</a>
+              {% if can_recruitment %}<a{% if active_section == 'recruitment' %} class="active" aria-current="page"{% endif %} href="{% url 'recruitment-list' %}">채용 기록</a>
+              {% else %}<span class="locked">채용 기록 · 접근 제한</span>{% endif %}
+            </nav>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+    <main class="content{% if workspace_role %} content-with-assistant{% endif %}" id="main" tabindex="-1">
+      {% for message in messages %}<div class="notice{% if message.level_tag == 'error' %} feedback error{% endif %}" role="status">{{ message }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% if workspace_role %}
+    <a class="ai-launcher" href="{% if active_section == 'ai' %}#question{% else %}{% url 'ai-question' %}{% endif %}">
+      <span class="assistant-mascot" aria-hidden="true"><span class="mascot-face"></span></span>
+      <span>AI 질문</span>
+    </a>
+  {% endif %}
+  <div class="navigation-status" data-navigation-status role="status" hidden>자료를 불러오는 중입니다.</div>
+</body>
+</html>

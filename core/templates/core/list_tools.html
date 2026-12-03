@@ -1,1 +1,18 @@
-<div class="toolbar"><form class="search" method="get" role="search"><label class="helptext" for="query">자료 검색</label><input id="query" name="q" maxlength="200" value="{{ query }}" placeholder="ID 또는 제목 검색"><button>검색</button>{% if query %}<a href="{{ request.path }}">초기화</a>{% endif %}</form><span class="count">조회 가능 {{ page_obj.paginator.count }}건</span></div>
+<div class="toolbar">
+  <form class="search" method="get" role="search">
+    <label class="sr-only" for="query">자료 검색</label>
+    <input id="query" name="q" maxlength="200" value="{{ query }}" placeholder="ID 또는 제목 검색">
+    {% if sort %}
+      <label class="sort-control" for="record-sort">
+        <span>정렬</span>
+        <select id="record-sort" name="sort" data-submit-on-change>
+          <option value="id"{% if sort == 'id' %} selected{% endif %}>지원자 ID순</option>
+          <option value="result"{% if sort == 'result' %} selected{% endif %}>채용 결과순</option>
+        </select>
+      </label>
+    {% endif %}
+    <button type="submit">{% if sort %}적용{% else %}검색{% endif %}</button>
+    {% if query or sort == 'result' %}<a href="{{ request.path }}">초기화</a>{% endif %}
+  </form>
+  <span class="count">조회 가능 {{ page_obj.paginator.count }}건</span>
+</div>

@@ -1,16 +1,17 @@
 import json
+from collections import defaultdict
 from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q, OuterRef, Subquery, Case, When, F, DateField
-from django.db.models.functions import Cast
+from django.db.models import Q, OuterRef, Subquery, Case, When, F, DateField, Value
+from django.db.models.functions import Cast, Trim
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .document_reading import DocumentReader
 from .finance_balance import balance_summaries
-from .models import ActionItem, Event, RecruitmentRecord
+from .models import ActionItem, Department, Event, RecruitmentRecord
 from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for, accounting_rows_for
 
 
@@ -71,6 +72,12 @@ def finance_data(record):
     return dict({field: getattr(record, field) for field in fields}, **source_fields(record))
 
 
+def home(request):
+    if request.method in ('GET', 'HEAD') and not request.user.is_authenticated:
+        return render(request, 'core/landing.html')
+    return event_list(request)
+
+
 @access('GET')
 def event_list(request):
     records = Event.objects.order_by('id')
@@ -78,7 +85,28 @@ def event_list(request):
     if query:
         records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
     page = Paginator(records, 25).get_page(request.GET.get('page'))
+    add_event_summary_titles(page, request.user)
     return render(request, 'core/event_list.html', {'events': page, 'page_obj': page, 'query': query})
+
+
+def add_event_summary_titles(events, user):
+    unnamed = [event for event in events if not event.title.strip() or event.title == event.id]
+    if not unnamed:
+        return
+    event_ids = [event.pk for event in unnamed]
+    related = defaultdict(lambda: defaultdict(set))
+    documents = documents_for(user).filter(events__pk__in=event_ids).values_list('events__pk', 'department').distinct()
+    finance = finance_for(user).filter(event_id__in=event_ids).values_list('event_id', 'department').distinct()
+    for kind, rows in (('문서', documents), ('재무 기록', finance)):
+        for event_id, department in rows:
+            related[event_id][department].add(kind)
+    for event in unnamed:
+        parts = []
+        for department, label in Department.choices:
+            kinds = related[event.pk].get(department)
+            if kinds:
+                parts.append(f"{label} {'·'.join(sorted(kinds))}")
+        event.summary_title = ' / '.join(parts) or '연결 자료 없음'
 
 
 @access('GET')
@@ -234,4 +262,17 @@ def recruitment_list(request):
     query = request.GET.get('q', '')[:200].strip()
     if query:
         records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
-    return render(request, 'core/recruitment_list.html', {'page_obj': Paginator(records, 25).get_page(request.GET.get('page')), 'query': query})
+    sort = 'result' if request.GET.get('sort') == 'result' else 'id'
+    if sort == 'result':
+        records = records.alias(
+            result=Trim('status'),
+            result_order=Case(
+                When(result='합격', then=Value(0)),
+                When(result='불합격', then=Value(1)),
+                When(result__in=('철회', '지원 철회', '지원철회'), then=Value(2)),
+                default=Value(3),
+            ),
+        ).order_by('result_order', 'id')
+
+    page = Paginator(records, 25).get_page(request.GET.get('page'))
+    return render(request, 'core/recruitment_list.html', {'page_obj': page, 'query': query, 'sort': sort})

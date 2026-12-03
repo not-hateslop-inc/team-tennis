@@ -1,0 +1,10 @@
+{% load static %}
+<figure class="hero-figure">
+  {% if cover_image %}
+    <img src="{% static cover_image %}" alt="">
+  {% elif workspace_role %}
+    <img src="{% static 'core/team/cover-'|add:workspace_role|add:'.jpg' %}" alt="">
+  {% else %}
+    <img src="{% static 'core/team/archive.jpg' %}" alt="">
+  {% endif %}
+</figure>

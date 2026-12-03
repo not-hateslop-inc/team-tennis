@@ -42,10 +42,14 @@ class FoundationTests(TestCase):
             data=json.dumps(payload), content_type='application/json')
 
     def test_session_login_and_post_logout(self):
-        self.assertEqual(self.client.get('/').status_code, 302)
+        landing = self.client.get('/')
+        self.assertContains(landing, '<h1 id="landing-title">nothateslop inc.</h1>', html=True)
+        self.assertContains(landing, 'Prompt The Future')
+        self.assertContains(landing, 'Be The Pioneer')
         response = self.client.post('/accounts/login/', {'username': 'operations', 'password': self.password})
         self.assertRedirects(response, '/')
         self.assertEqual(self.client.get('/api/v1/me/').json()['data']['role'], 'operations')
+        self.assertContains(self.client.get('/'), self.event.title)
         self.assertEqual(self.client.get('/accounts/logout/').status_code, 405)
         self.client.post('/accounts/logout/')
         self.assertEqual(self.client.get('/api/v1/me/').status_code, 401)
@@ -90,6 +94,48 @@ class FoundationTests(TestCase):
             self.login_as(role)
             self.assertContains(self.client.get('/recruitment/R-TEST/'),'제한된 상세')
             self.assertEqual(self.client.get('/recruitment/missing/').status_code,404)
+
+    def test_event_pages_show_titles_and_ids_without_event_date_or_status(self):
+        self.login_as('operations')
+        self.event.event_date = date(2026, 11, 17)
+        self.event.save(update_fields=['event_date'])
+        Event.objects.create(id='EVT-ID-ONLY', title='EVT-ID-ONLY')
+        linked = Event.objects.create(id='EVT-LINKED', title='EVT-LINKED')
+        self.doc.events.add(linked)
+        FinanceRecord.objects.filter(pk='F-education').update(event=linked)
+
+        listing = self.client.get('/')
+        self.assertContains(listing, 'data-workspace-role="operations"')
+        self.assertContains(listing, '<span class="event-id">EVT-TEST</span>', html=True)
+        self.assertContains(listing, '공통 행사')
+        self.assertContains(listing, '연결 자료 없음')
+        self.assertContains(listing, '교육 재무 기록 / 운영 문서')
+        detail = self.client.get('/events/EVT-TEST/')
+        self.assertContains(detail, '<p class="event-id">EVT-TEST</p>', html=True)
+        self.assertContains(detail, '<h1 id="event-title">공통 행사</h1>', html=True)
+        for response in (listing, detail):
+            for hidden in ('행사일', '2026-11-17', '원본 상태', '행사 완료'):
+                self.assertNotContains(response, hidden)
+
+    def test_recruitment_result_sort_survives_search_and_pagination(self):
+        self.login_as('ceo')
+        results = [('A', None), ('B', ' 지원 철회 '), ('C', '불합격'), ('D', '합격')]
+        RecruitmentRecord.objects.bulk_create([
+            RecruitmentRecord(id=f'R-{identifier}-{index:02}', title='정렬 검증',
+                status=status, as_of=date(2026, 11, 26))
+            for identifier, status in results for index in range(25)
+        ])
+        for index, identifier in enumerate(('D', 'C', 'B', 'A'), start=1):
+            response = self.client.get('/recruitment/', {'q': '검증', 'sort': 'result', 'page': index})
+            self.assertEqual([row.id for row in response.context['page_obj']],
+                             [f'R-{identifier}-{number:02}' for number in range(25)])
+            self.assertContains(response, 'sort=result&amp;page=')
+            self.assertNotContains(response, '자료 기준일')
+        default = self.client.get('/recruitment/', {'q': '검증', 'sort': 'unknown'})
+        self.assertEqual(default.context['page_obj'][0].id, 'R-A-00')
+        self.assertNotContains(self.client.get('/recruitment/R-D-00/'), '자료 기준일')
+        self.login_as('education')
+        self.assertEqual(self.client.get('/recruitment/', {'sort': 'result'}).status_code, 200)
 
     def test_event_contract_excludes_finance_and_preserves_source(self):
         self.login_as('education')

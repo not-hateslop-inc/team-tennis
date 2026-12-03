@@ -1,5 +1,5 @@
 {% extends 'core/base.html' %}{% load workspace %}{% block title %}{{ row.title|default:'항목명 미기록' }}{% endblock %}
-{% block content %}<a class="back" href="{% url 'finance-list' %}">← 재무 기록</a>
+{% block content %}<a class="back" href="{% url 'finance-list' %}"><span class="link-arrow link-arrow--back" aria-hidden="true">←</span> 재무 기록</a>
 <header class="page-heading"><p class="eyebrow">{{ row.get_sheet_display }} · {{ row.department_label|default:'범위 미기록' }}</p><h1>{{ row.title|default:'항목명 미기록' }}</h1>{% if row.payment_label %}<p class="badge">{{ row.payment_label }}</p>{% endif %}<p>{{ row.date_label }} {{ row.activity_date|date:'Y-m-d'|default:'미기록' }} · 기준일 {{ row.as_of|date:'Y-m-d'|default:'미기록' }}</p></header>
 
 <section class="panel"><h2>원본 항목</h2><dl class="metadata">{% for field in fields %}<dt>{{ field.label }}</dt><dd>{% if field.money %}{{ field.value|krw }}{% else %}{{ field.value|default_if_none:'미기록' }}{% endif %}</dd>{% endfor %}</dl></section>

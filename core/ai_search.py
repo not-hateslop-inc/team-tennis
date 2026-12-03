@@ -63,7 +63,6 @@ def features(title,body):
 
 
 def rank(user,question,docs,identifiers,limit):
-    from .permissions import role_for
     qwords=words(question);qgrams=grams(' '.join(qwords));qconcepts=concepts(question)
     parsed=[];freq=Counter()
     events={key for key in identifiers if key.startswith('EVT-')}
@@ -95,7 +94,8 @@ def rank(user,question,docs,identifiers,limit):
         if 'retrospective' in qconcepts and '회고' in doc.title:score+=35
         if 'actions' in qconcepts and re.search(r'후속|다음 조치|다음 행동',headings):score+=10
         scores.append((score,doc))
-    scores.sort(key=lambda pair:(-pair[0],pair[1].department!=role_for(user),str(pair[1].pk)))
+    # 후보 근거는 역할마다 같게 유지한다. 역할별 관심 순서는 검증된 내용에서 처리한다.
+    scores.sort(key=lambda pair:(-pair[0],str(pair[1].pk)))
     return [doc for _,doc in scores[:limit]]
 
 

@@ -111,9 +111,14 @@ def briefing(user, question, events, selected=None, context_ids=(), *, search_qu
     result['preparation']=dict(question_date=today,target_year=year,target_half=half,considerations=items,
         unknowns=unknowns,basis='verified_source_summaries' if items else 'reference_catalog_only')
     if items:
+        from .ai_personalization import finance_frame, question_focus
+        from .permissions import role_for
+        if role_for(user)=='finance' and records and not question_focus(question):
+            result['personalization']=finance_frame('finance',[f'finance:{r.pk}' for r in records])
         result['answer']=f'{target} 준비에 참고할 내용을 자료에서 확인했습니다.\n\n자료에서 확인한 내용\n'+ '\n'.join(
             f'• {i["fact"]} [{i["evidence_id"]}]' for i in items)
         result['answer']+='\n\n준비하며 검토할 제안\n위 기록의 결과와 이번 조건을 대조해 적용할 항목을 검토해 보세요. 새 담당자·기한·예산을 정한 것은 아닙니다.\n\n아직 확인할 항목\n'+unknowns
+        result['answer']=result['personalization']['note']+'\n\n'+result['answer']
     elif result['status']=='answered':
         result.update(status='no_evidence',answer='확보된 자료에서 검증된 요약 근거가 충분하지 않습니다. 아래 자료를 확인해 주세요.')
     if len(approved)<sum(bool(d.body) for d in docs):

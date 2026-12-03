@@ -17,6 +17,7 @@ from .finance_balance import balance_summaries
 from .ai_search import rank, rank_queries, concepts, normalize, words, event_topics
 from .ai_guard import blocked_request, safe_unit, validate_summary
 from .ai_grounding import verify
+from .ai_personalization import ordered_units, model_context, order_verified, finance_frame
 from .permissions import documents_for, finance_for, role_for
 
 MAX_DOCUMENTS = 4
@@ -191,7 +192,7 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
                       event_ids=list(doc.events.values_list('pk', flat=True)),
                       href=reverse('document-detail', args=[doc.pk]))
         sources.append(item)
-        units[item['id']] = units_for(doc)
+        units[item['id']] = ordered_units(units_for(doc),question,role_for(user))
     for doc in blocked:
         sources.append(source(doc,'document','',text_scope='catalog_only',body_available=bool(doc.body),
             document_date=doc.document_date,href=reverse('document-detail',args=[doc.pk])))
@@ -223,9 +224,16 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
             'Select 3-5 main quotes focused on findings rather than metadata, plus up to 4 questions and actions. Avoid duplicate facts. '
             'Do not invent owners, dates, amounts, relationships or completion. '
             'Each quote must be a contiguous substring of one unit with its original category. '
-            'Keep table rows whole, including owner/time columns. Prefer the user role only for ordering equally relevant facts. '
+            'Keep table rows whole, including owner/time columns. The explicit QUESTION takes priority over role preferences. '
+            'For a broad question, use the trusted role_context to select concrete role-relevant evidence first and explain '
+            'its relevance without adding facts. Retain important shared constraints and contradictory context. '
+            'Roles have equal read access; never limit evidence to the author department. '
+            'If no role-specific evidence exists, use common evidence rather than inventing responsibilities. '
+            'For finance, do not compute money or replace server financial facts. '
             'Return empty selections if sources cannot answer. Never claim a plan was completed.'),
-        input=json.dumps({'question': question, 'role_priority': role_for(user), 'sources': units}, ensure_ascii=False),
+        input=json.dumps({'question': question, 'role_priority': role_for(user),
+            'role_context':model_context(role_for(user),question),
+            'sources': units}, ensure_ascii=False),
         text={'format': {'type': 'json_schema', 'name': 'evidence_selection', 'strict': True, 'schema': schema}})
     if purpose=='preparation':
         schema['properties']['selections']['maxItems']=3
@@ -286,11 +294,13 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
         result['answer_mode']='grounded_summary' if claims else 'verified_quotes'
         result['verification']='independent_model_and_server_checks' if claims else 'exact_quotes_only'
         result.update(status='answered' if any(result['sections'].values()) else 'no_evidence', model=model)
+        order_verified(result,units,question,role_for(user))
         if any(result['sections'].values()):
             labels = {'main': '주요 내용', 'questions': '명시된 질문', 'actions': '명시된 후속 행동'}
             result['answer'] = '\n\n'.join(labels[k] + '\n' + '\n'.join(
                 (i['summary']+f' [{i["claim_id"]}]') if 'summary' in i else i['quote'] for i in v)
                                            for k, v in result['sections'].items() if v)
+            result['answer']=result['personalization']['note']+'\n\n'+result['answer']
         has_actions = any(u['category'] == 'actions' for group in units.values() for u in group)
         result['action_state'] = 'selected' if result['sections']['actions'] else ('not_selected' if has_actions else 'not_recorded_in_recognized_sections')
         if not has_actions:
@@ -340,12 +350,16 @@ def finance_answer(user, question, event_ids=()):
              f"원본 상태 {f['status'] or '미기록'}, 지급 확인 {payment_labels.get(f['payment_status'], '미확인')}, 기준일 {f['as_of'] or '미기록'}" for f in facts]
     lines += [f"{b['as_of'] or '기준일 미기록'}: " + (f"대조 잔액 {amount(b['balance'])}, 승인 미지급 {amount(b['unpaid'])}, "
               f"지급 반영 잔액 {amount(b['after_unpaid'])}, 검토 전 요청 {amount(b['unreviewed'])}" if b['verified'] else '확인 필요: ' + b['reason']) for b in balances]
-    return dict(status='answered' if sources else 'no_evidence',
+    result=dict(status='answered' if sources else 'no_evidence',
                 answer='\n'.join(lines) if lines else '확보된 재무 근거가 없습니다. 정산/행사 ID를 지정하세요.',
                 sources=sources, facts=facts, balances=balances, sections={'main': [], 'questions': [], 'actions': []},
                 relationships=[], warnings=['기준일 이후 지급·현재 은행 잔액을 추정하지 않습니다. 요청·거래·예산을 합산하지 않습니다.',
                                              '금액은 서버 정수 계산과 원본 값입니다. 모델 계산을 사용하지 않습니다. 최대 20개 요청을 표시합니다.'],
                 retrieval='sqlite_finance', model=None, usage=None, personalized_for=role_for(user), action_state='not_applicable')
+    if sources:
+        result['personalization']=finance_frame(role_for(user),[s['id'] for s in sources])
+        result['answer']=result['personalization']['note']+'\n\n'+result['answer']
+    return result
 
 
 def event_matches(question, *, topic_question=None):

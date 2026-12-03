@@ -165,3 +165,15 @@ HTTP 200의 data.status는 answered/no_evidence/unavailable이다. data.answer�
 추가 본문 등록은 기존 모델의 body와 내부 source_metadata.body_completion/event_evidence로 근거를 보존한다. 기존 ID·JSON 필드·URL·읽기/수정 권한·검토 상태는 유지한다. [추가 등록](17-운영-본문-추가-등록.md)을 따른다.
 
 GET /ai/는 승인 사용자 전용 질문 화면이다. 기존 POST /api/v1/ai/ask/ 계약과 세션/CSRF·외부 전송 정책을 그대로 사용한다. 새 API/쓰기 기능은 없다. 메뉴 진입점 외 다른 자료 화면에 AI를 연결하지 않았으며 추후 연동은 팀원이 담당한다. [화면 계약](18-AI-질문-화면.md)을 따른다.
+
+## 검색·한국어 요약·짧은 문맥 추가 (2026-12-03)
+
+기존 POST /api/v1/ai/ask/와 question/document_id를 유지한다. 선택 context(서명된 문자열, 최대 4096자)를 추가한다. 응답 context는 최대 6개 자료 참조를 담으며 원문/질문/답변은 담지 않는다. 현재 사용자·승인 역할·원문 지문과 10분 만료를 검증한다. 새 주제/새 ID/명시 문서 선택은 이전 문맥을 쓰지 않고, 이어 묻기도 기존 참조 문서 밖으로 원문 링크를 자동 확장하지 않는다. 변조/만료/계정·역할·자료 변경은 400 error.code=invalid_context다. 기존 클라이언트는 context를 생략해 계속 독립 질문을 보낼 수 있다.
+
+응답 answer는 한국어 요약과 근거 번호를 포함한 일반 텍스트다. sections 항목의 기존 source_id/quote/line을 보존하고 검증된 요약에만 summary와 claim_id를 추가한다. answer_mode=grounded_summary/verified_quotes, verification=independent_model_and_server_checks/exact_quotes_only로 구분한다. 생성 summary는 인용 대조·서버 검사·독립 모델 검증을 모두 통과해야 하며 개별 실패 문장은 제외하고 경고한다. 출처/인용/검증 출력 구조가 위조되거나 검증 요청이 실패하면 새 요약을 게시하지 않는다. 검증은 완전한 사실성 보증이 아니다.
+
+자료 없는 질문은 no_evidence이며, 모호한 요청은 clarification_required=true와 되묻는 answer를 제공할 수 있다. 상태 enum은 기존 answered/no_evidence/unavailable을 유지한다. 복합 문서·재무 응답의 parts.documents/finance에 각 상태를 추가하며 한쪽 실패/근거 없음을 다른 쪽 성공으로 숨기지 않는다. facts/balances는 계속 서버의 원본 기반 정수 결과다. 재무 실패·성공 근거를 문서 모델 입력으로 새로 보내지 않는다. Event의 원본 메타데이터 source(kind=event)와 /events/{id}/ href를 추가할 수 있다. UI는 unknown kind를 텍스트로 안전하게 표시하고 내부 행사 링크를 허용한다.
+
+생성 1100 + 독립 검증 500 출력 토큰, 두 요청 합계 25초 예산, 재시도 없음이다. usage는 알려진 두 응답 사용량의 합이며 실패 요청의 미반환 사용량까지 확정하지 않는다. 기존 입력/세션·승인/CSRF·분당/동시 호출 한도를 유지한다. 코드/원문 지시를 실행하지 않고 새 모델 도구·쓰기/SQL·외부 색인 기능은 없다.
+
+팀원은 기존 질문 화면에서 근거 번호의 quote를 펼치고, answer/summary/text는 textContent로 표시한다. context는 현재 화면 변수로만 두며 브라우저 저장소/분석 로그에 넣지 않는다. 새 선택·새 주제는 초기화하고 invalid_context면 자료를 다시 고르게 한다. 이전 docs15의 단일 호출·인용만 조립하던 서비스 설명은 이 절에서 대체한다. 기존 필드/URL·ID·권한은 삭제하지 않는다. 재현·실측·한계는 [AI 검색과 요약 평가](19-AI-검색과-요약-평가.md)를 따른다.

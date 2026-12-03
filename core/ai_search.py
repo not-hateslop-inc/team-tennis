@@ -36,6 +36,14 @@ def concepts(value):
     return {key for key,aliases in CONCEPTS.items() if any(re.sub(r'\s+','',a) in value for a in aliases)}
 
 
+def event_topics(value):
+    scope=concepts(value) & {'hackathon','workshop','recruitment','collaboration'}
+    # 행사 참가자 모집은 직원 채용이라는 새 주제를 뜻하지 않는다.
+    if len(scope)>1 and 'recruitment' in scope and not re.search(r'채용|면접|입사|직원|인재',value):
+        scope.remove('recruitment')
+    return scope
+
+
 def words(value):
     tokens=re.findall(r'[가-힣a-z0-9_-]{2,}',normalize(value))
     return {stem for token in tokens if (stem:=re.sub(r'(에서는|에서|으로|에게|했던|했던데|했던지|했던가|은|는|을|를|의|과|와|이|가)$','',token)) not in STOP and len(stem)>1}
@@ -55,7 +63,6 @@ def features(title,body):
 
 
 def rank(user,question,docs,identifiers,limit):
-    from .permissions import role_for
     qwords=words(question);qgrams=grams(' '.join(qwords));qconcepts=concepts(question)
     parsed=[];freq=Counter()
     events={key for key in identifiers if key.startswith('EVT-')}
@@ -87,7 +94,8 @@ def rank(user,question,docs,identifiers,limit):
         if 'retrospective' in qconcepts and '회고' in doc.title:score+=35
         if 'actions' in qconcepts and re.search(r'후속|다음 조치|다음 행동',headings):score+=10
         scores.append((score,doc))
-    scores.sort(key=lambda pair:(-pair[0],pair[1].department!=role_for(user),str(pair[1].pk)))
+    # 후보 근거는 역할마다 같게 유지한다. 역할별 관심 순서는 검증된 내용에서 처리한다.
+    scores.sort(key=lambda pair:(-pair[0],str(pair[1].pk)))
     return [doc for _,doc in scores[:limit]]
 
 

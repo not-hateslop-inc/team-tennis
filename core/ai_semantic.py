@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 from django.views.decorators.debug import sensitive_variables
+from django.conf import settings
 
 from .ai_guard import blocked_request
 
@@ -14,7 +15,9 @@ def approved_documents(docs):
     try:
         path=os.environ.get('AI_APPROVED_SOURCES_FILE','')
         if not path:return []
-        entries=json.loads(Path(path).read_text(encoding='utf-8'))
+        path=Path(path)
+        if not path.is_absolute():path=settings.BASE_DIR/path
+        entries=json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(entries,dict):return []
     except (OSError,ValueError):
         return []

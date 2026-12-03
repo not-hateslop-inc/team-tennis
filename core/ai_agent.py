@@ -14,9 +14,10 @@ from django.views.decorators.debug import sensitive_variables
 
 from .document_reading import DocumentReader, EXPORT_REF, split_export
 from .finance_balance import balance_summaries
-from .ai_search import rank, rank_queries, concepts, normalize, words
+from .ai_search import rank, rank_queries, concepts, normalize, words, event_topics
 from .ai_guard import blocked_request, safe_unit, validate_summary
 from .ai_grounding import verify
+from .ai_personalization import ordered_units, model_context, order_verified, finance_frame, preferred_evidence
 from .permissions import documents_for, finance_for, role_for
 
 MAX_DOCUMENTS = 4
@@ -191,7 +192,7 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
                       event_ids=list(doc.events.values_list('pk', flat=True)),
                       href=reverse('document-detail', args=[doc.pk]))
         sources.append(item)
-        units[item['id']] = units_for(doc)
+        units[item['id']] = ordered_units(units_for(doc),question,role_for(user))
     for doc in blocked:
         sources.append(source(doc,'document','',text_scope='catalog_only',body_available=bool(doc.body),
             document_date=doc.document_date,href=reverse('document-detail',args=[doc.pk])))
@@ -211,6 +212,10 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
         'required': ['source_id', 'quote', 'summary', 'category'], 'additionalProperties': False}}},
         'required': ['selections'], 'additionalProperties': False}
     model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
+    role_context=model_context(role_for(user),question)
+    role_context['preferred_evidence']=preferred_evidence(units,question)
+    source_metadata={s['id']:dict(title=s['title'],document_date=str(s['document_date']) if s.get('document_date') else None,
+        status=s['status'],as_of=str(s['as_of']) if s.get('as_of') else None) for s in sources if s['id'] in units}
     payload = dict(model=model, store=False, max_output_tokens=MAX_OUTPUT,
         reasoning={'effort': 'none'},
         instructions=('You are a helpful internal work assistant. Understand the question purpose first; answer naturally in Korean '
@@ -223,9 +228,23 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
             'Select 3-5 main quotes focused on findings rather than metadata, plus up to 4 questions and actions. Avoid duplicate facts. '
             'Do not invent owners, dates, amounts, relationships or completion. '
             'Each quote must be a contiguous substring of one unit with its original category. '
-            'Keep table rows whole, including owner/time columns. Prefer the user role only for ordering equally relevant facts. '
+            'Keep table rows whole, including owner/time columns. The explicit QUESTION takes priority over role preferences. '
+            'For a broad question, use the trusted role_context to select concrete role-relevant evidence first and explain '
+            'its relevance without adding facts. Retain important shared constraints and contradictory context. '
+            'Roles have equal read access; never limit evidence to the author department. '
+            'If no role-specific evidence exists, use common evidence rather than inventing responsibilities. '
+            'For finance, do not compute money or replace server financial facts. '
+            'API usage quota is not a financial budget or bank balance. Do not add budget, approval or payment '
+            'meaning unless explicitly present in the supporting unit. '
+            'Use source_metadata dates to distinguish past plans and assignments from the future event in the question. '
+            'document_date is a writing date, not an event date; event years need explicit title or unit evidence. '
+            'Do not reassign a past owner or deadline to next year. '
+            'Consider role_context.preferred_evidence source/line references first; when they answer this question, '
+            'include at least one such concrete finding. These are preferences, not new facts or permission to infer. '
             'Return empty selections if sources cannot answer. Never claim a plan was completed.'),
-        input=json.dumps({'question': question, 'role_priority': role_for(user), 'sources': units}, ensure_ascii=False),
+        input=json.dumps({'question': question, 'role_priority': role_for(user),
+            'role_context':role_context,
+            'sources': units,'source_metadata':source_metadata}, ensure_ascii=False),
         text={'format': {'type': 'json_schema', 'name': 'evidence_selection', 'strict': True, 'schema': schema}})
     if purpose=='preparation':
         schema['properties']['selections']['maxItems']=3
@@ -263,12 +282,14 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
             item=dict(source_id=key, quote=quote, line=match['line'])
             if 'summary' in selection:
                 summary=selection['summary']
-                if not validate_summary(summary,match['text']):
+                if not validate_summary(summary,match['text'],source_date=source_metadata[key]['document_date'],
+                                        source_title=source_metadata[key]['title']):
                     rejected+=1
                     continue
                 item.update(summary=summary,claim_id=len(claims)+1)
                 claims.append(dict(claim_id=len(claims)+1,summary=summary,quote=quote,
-                    source_unit=match['text'],heading=match['section'],category=kind))
+                    source_unit=match['text'],heading=match['section'],category=kind,
+                    source_date=source_metadata[key]['document_date'],source_title=source_metadata[key]['title']))
             result['sections'][kind].append(item)
         if claims:
             valid,verification_usage=verify(claims,call_model,model,deadline)
@@ -286,11 +307,13 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
         result['answer_mode']='grounded_summary' if claims else 'verified_quotes'
         result['verification']='independent_model_and_server_checks' if claims else 'exact_quotes_only'
         result.update(status='answered' if any(result['sections'].values()) else 'no_evidence', model=model)
+        order_verified(result,units,question,role_for(user))
         if any(result['sections'].values()):
             labels = {'main': '주요 내용', 'questions': '명시된 질문', 'actions': '명시된 후속 행동'}
             result['answer'] = '\n\n'.join(labels[k] + '\n' + '\n'.join(
                 (i['summary']+f' [{i["claim_id"]}]') if 'summary' in i else i['quote'] for i in v)
                                            for k, v in result['sections'].items() if v)
+            result['answer']=result['personalization']['note']+'\n\n'+result['answer']
         has_actions = any(u['category'] == 'actions' for group in units.values() for u in group)
         result['action_state'] = 'selected' if result['sections']['actions'] else ('not_selected' if has_actions else 'not_recorded_in_recognized_sections')
         if not has_actions:
@@ -340,24 +363,30 @@ def finance_answer(user, question, event_ids=()):
              f"원본 상태 {f['status'] or '미기록'}, 지급 확인 {payment_labels.get(f['payment_status'], '미확인')}, 기준일 {f['as_of'] or '미기록'}" for f in facts]
     lines += [f"{b['as_of'] or '기준일 미기록'}: " + (f"대조 잔액 {amount(b['balance'])}, 승인 미지급 {amount(b['unpaid'])}, "
               f"지급 반영 잔액 {amount(b['after_unpaid'])}, 검토 전 요청 {amount(b['unreviewed'])}" if b['verified'] else '확인 필요: ' + b['reason']) for b in balances]
-    return dict(status='answered' if sources else 'no_evidence',
+    result=dict(status='answered' if sources else 'no_evidence',
                 answer='\n'.join(lines) if lines else '확보된 재무 근거가 없습니다. 정산/행사 ID를 지정하세요.',
                 sources=sources, facts=facts, balances=balances, sections={'main': [], 'questions': [], 'actions': []},
                 relationships=[], warnings=['기준일 이후 지급·현재 은행 잔액을 추정하지 않습니다. 요청·거래·예산을 합산하지 않습니다.',
                                              '금액은 서버 정수 계산과 원본 값입니다. 모델 계산을 사용하지 않습니다. 최대 20개 요청을 표시합니다.'],
                 retrieval='sqlite_finance', model=None, usage=None, personalized_for=role_for(user), action_state='not_applicable')
+    if sources:
+        result['personalization']=finance_frame(role_for(user),[s['id'] for s in sources])
+        result['answer']=result['personalization']['note']+'\n\n'+result['answer']
+    return result
 
 
-def event_matches(question):
+def event_matches(question, *, topic_question=None):
     from .models import Event
     ids={key.upper() for key in IDENTIFIER.findall(question) if key.upper().startswith('EVT-')}
     if ids:return list(Event.objects.filter(pk__in=ids).order_by('pk'))
-    q=normalize(question); qc=concepts(q)
-    scope=qc & {'hackathon','workshop','recruitment','collaboration'}
+    q=normalize(question)
+    scope=event_topics(topic_question or question) or event_topics(question)
     matches=[]
     for event in Event.objects.exclude(title__startswith='EVT-'):
         title=normalize(event.title)
-        if not (len(title)>=5 and title in q or scope and scope & concepts(title)):continue
+        title_scope=event_topics(title)
+        if scope and not scope & title_scope:continue
+        if not (len(title)>=5 and title in q or scope and scope & title_scope):continue
         years=set(re.findall(r'20\d{2}',q))
         if years and not any(year in title for year in years):continue
         if '상반기' in q and '상반기' not in title:continue
@@ -401,7 +430,7 @@ def ask(user, question, document_id=None, context_refs=()):
                          if documents_for(user).filter(pk=key).exists()]
         if not selected and len(explicit_docs)==1:
             selected=explicit_docs[0]
-        events = [] if selected or previous_docs else reference_events(search_question,event_matches)
+        events = [] if selected or previous_docs else reference_events(question,event_matches,search_question=search_question)
         result=briefing(user,question,events,selected,previous_docs,search_question=search_question,deadline=deadline,
                         queries=semantic['queries'] if semantic else ())
         if semantic:
@@ -417,7 +446,7 @@ def ask(user, question, document_id=None, context_refs=()):
             return result
     context_ids=[r['id'] for r in context_refs if r['kind'] in {'document','event','finance'}]
     scoped_question=search_question+' '+ ' '.join(context_ids) if context_ids else search_question
-    events=event_matches(scoped_question) if not document_id else []
+    events=event_matches(scoped_question,topic_question=question) if not document_id else []
     # 정확한 단일 행사 사실이 필요할 때만 확인한다. 먼저 열람 가능한 자료를 제시한다.
     question_date,target_year=question_period(question)
     future_requested=bool(target_year and target_year>question_date.year and re.search(r'금액|얼마|예산|승인|일정|지급|잔액|잔고|가용',question))
@@ -440,7 +469,7 @@ def ask(user, question, document_id=None, context_refs=()):
         if semantic:result.update(usage=semantic['usage'],query_interpretation='model_question_only')
         return result
     query=scoped_question
-    if len(events)==1 and not IDENTIFIER.search(scoped_question):query+=' '+events[0].pk
+    if events and not IDENTIFIER.search(scoped_question):query+=' '+' '.join(e.pk for e in events)
     intent=concepts(question)
     financial=bool((context_refs and any(r['kind'] in {'finance','accounting'} for r in context_refs) and not any(r['kind']=='document' for r in context_refs)) or intent & {'finance','balance'} or re.search(r'\b(?:CLM|PAY|TXN|BUD)-',question,re.I))
     document_intent=bool(document_id or intent & {'retrospective','actions','security','draft'}

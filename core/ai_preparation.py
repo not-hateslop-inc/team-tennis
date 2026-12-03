@@ -29,10 +29,10 @@ def question_period(question):
     return today, year
 
 
-def reference_events(question, matcher):
+def reference_events(question, matcher, *, search_question=None):
     # 준비 대상의 미래 연도/반기는 과거 참고 자료를 배제하는 검색 조건이 아니다.
-    query = re.sub(r'20\d{2}\s*년?|상반기|하반기', '', question)
-    events=matcher(query)
+    query = re.sub(r'20\d{2}\s*년?|상반기|하반기', '', search_question or question)
+    events=matcher(query,topic_question=question)
     # 기본 준비 참고는 이미 열린 행사다. 명시 ID는 사용자가 고른 범위를 유지한다.
     if re.search(r'EVT-[A-Za-z0-9-]+',question,re.I):
         return events
@@ -105,14 +105,20 @@ def briefing(user, question, events, selected=None, context_ids=(), *, search_qu
             href=reverse('finance-detail',args=[record.pk]),event_id=record.event_id)
         entry['title']=row.title if row and row.title else record.kind_label
         result['sources'].append(entry)
-    target=f'{year}년' if year else '이번 업무'
+    half='상반기' if '상반기' in question else '하반기' if '하반기' in question else None
+    target=(f'{year}년' if year else '이번 업무')+(' '+half if half else '')
     unknowns=f'{target}의 일정·담당자·기한·예산·승인 상태는 참고 자료만으로 모두 확정할 수 없습니다.'
-    result['preparation']=dict(question_date=today,target_year=year,considerations=items,
+    result['preparation']=dict(question_date=today,target_year=year,target_half=half,considerations=items,
         unknowns=unknowns,basis='verified_source_summaries' if items else 'reference_catalog_only')
     if items:
+        from .ai_personalization import finance_frame, question_focus
+        from .permissions import role_for
+        if role_for(user)=='finance' and records and not question_focus(question):
+            result['personalization']=finance_frame('finance',[f'finance:{r.pk}' for r in records])
         result['answer']=f'{target} 준비에 참고할 내용을 자료에서 확인했습니다.\n\n자료에서 확인한 내용\n'+ '\n'.join(
             f'• {i["fact"]} [{i["evidence_id"]}]' for i in items)
         result['answer']+='\n\n준비하며 검토할 제안\n위 기록의 결과와 이번 조건을 대조해 적용할 항목을 검토해 보세요. 새 담당자·기한·예산을 정한 것은 아닙니다.\n\n아직 확인할 항목\n'+unknowns
+        result['answer']=result['personalization']['note']+'\n\n'+result['answer']
     elif result['status']=='answered':
         result.update(status='no_evidence',answer='확보된 자료에서 검증된 요약 근거가 충분하지 않습니다. 아래 자료를 확인해 주세요.')
     if len(approved)<sum(bool(d.body) for d in docs):

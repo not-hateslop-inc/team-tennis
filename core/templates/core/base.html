@@ -16,7 +16,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="{% url 'event-list' %}">
-        <span class="brand-name">nothateslop.inc</span>{% block brand_label %}<small>업무 자료실</small>{% endblock %}
+        <span class="brand-name">nothateslop inc.</span>{% if not user.is_authenticated %}{% block brand_label %}<small>업무 자료실</small>{% endblock %}{% endif %}
       </a>
       <div class="account">
         {% if user.is_authenticated %}
@@ -38,6 +38,7 @@
       <div class="workspace-menu">
         <button class="workspace-menu-toggle" type="button" aria-controls="workspace-links" aria-expanded="false" hidden>메뉴</button>
         <a class="ai-launcher" href="{% if active_section == 'ai' %}#question{% else %}{% url 'ai-question' %}{% endif %}">
+          <span class="assistant-sparkles" aria-hidden="true"></span>
           <span class="assistant-mascot" aria-hidden="true"><span class="mascot-face"></span></span>
           <span>AI 질문</span>
         </a>

@@ -95,7 +95,7 @@ class FoundationTests(TestCase):
             self.assertContains(self.client.get('/recruitment/R-TEST/'),'제한된 상세')
             self.assertEqual(self.client.get('/recruitment/missing/').status_code,404)
 
-    def test_event_pages_show_titles_and_ids_without_event_date_or_status(self):
+    def test_event_list_keeps_metadata_on_detail_page(self):
         self.login_as('operations')
         self.event.event_date = date(2026, 11, 17)
         self.event.save(update_fields=['event_date'])
@@ -109,13 +109,13 @@ class FoundationTests(TestCase):
         self.assertContains(listing, '<span class="event-id">EVT-TEST</span>', html=True)
         self.assertContains(listing, '공통 행사')
         self.assertContains(listing, '연결 자료 없음')
-        self.assertContains(listing, '교육 재무 기록 / 운영 문서')
+        self.assertContains(listing, '연결 자료 · 교육 (재무 기록) · 운영 (문서)')
         detail = self.client.get('/events/EVT-TEST/')
         self.assertContains(detail, '<p class="event-id">EVT-TEST</p>', html=True)
         self.assertContains(detail, '<h1 id="event-title">공통 행사</h1>', html=True)
-        for response in (listing, detail):
-            for hidden in ('행사일', '2026-11-17', '원본 상태', '행사 완료'):
-                self.assertNotContains(response, hidden)
+        for field in ('행사 기준일', '2026-11-17', '원본 상태', '행사 완료'):
+            self.assertNotContains(listing, field)
+            self.assertContains(detail, field)
 
     def test_recruitment_result_sort_survives_search_and_pagination(self):
         self.login_as('ceo')

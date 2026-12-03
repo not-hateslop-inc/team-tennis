@@ -1,9 +1,10 @@
 import secrets
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from .models import ActionItem, Document, Event, Profile, Role
+from .models import ActionItem, Document, Event, FinanceRecord, Profile, Role
 
 
 class TeamScreenIntegrationTests(TestCase):
@@ -53,6 +54,50 @@ class TeamScreenIntegrationTests(TestCase):
 
     def test_login_keeps_signup_link(self):
         self.assertContains(self.client.get('/accounts/login/'), '회원가입')
+
+    def test_event_detail_displays_source_fields_and_preserves_trace(self):
+        self.event.event_date = date(2026, 10, 20)
+        self.event.as_of = date(2026, 11, 26)
+        self.event.status = '원본 운영 상태'
+        self.event.source_url = 'https://example.org/event?type=source&page=1'
+        self.event.source_reference = 'snapshot.json (sha256:1234)'
+        self.event.source_metadata = {'snapshot_sha256': '1234', 'notion': {'source': '<검증>'}}
+        self.event.save()
+
+        self.client.force_login(self.users[Role.EDUCATION])
+        response = self.client.get('/events/EVT-TEST/')
+        self.assertContains(response, '<dt>행사 기준일</dt><dd>2026-10-20</dd>', html=True)
+        self.assertContains(response, '<dt>자료 기준일</dt><dd>2026-11-26</dd>', html=True)
+        self.assertContains(response, '<dt>원본 상태</dt><dd>원본 운영 상태</dd>', html=True)
+        self.assertContains(response, 'href="https://example.org/event?type=source&amp;page=1"')
+        trace = response.content.decode().split('<details class="source-trace">', 1)[1].split('</details>', 1)[0]
+        self.assertIn(self.event.source_reference, trace)
+        self.assertIn('snapshot_sha256', trace)
+        self.assertIn('&lt;검증&gt;', trace)
+
+    def test_event_detail_missing_fields_and_unsafe_source_url(self):
+        self.event.source_url = 'javascript:alert(1)'
+        self.event.save(update_fields=['source_url'])
+        self.client.force_login(self.users[Role.EDUCATION])
+        response = self.client.get('/events/EVT-TEST/')
+        for label in ('행사 기준일', '자료 기준일', '원본 상태'):
+            self.assertContains(response, f'<dt>{label}</dt><dd>미기록</dd>', html=True)
+        self.assertNotContains(response, 'href="javascript:')
+        self.assertContains(response, '<dt>원본 주소</dt><dd>javascript:alert(1)</dd>', html=True)
+
+    def test_event_list_distinguishes_unconfirmed_names_from_linked_materials(self):
+        unnamed = Event.objects.create(id='EVT-UNNAMED', title='EVT-UNNAMED')
+        self.document.events.add(unnamed)
+        FinanceRecord.objects.create(id='F-UNNAMED', event=unnamed, department='finance', source_type='claim')
+        Event.objects.create(id='EVT-EMPTY', title=' ')
+        self.client.force_login(self.users[Role.EDUCATION])
+
+        response = self.client.get('/', {'q': 'EVT-UNNAMED'})
+        self.assertContains(response, '<span class="event-title muted">행사명 미확인</span>', html=True)
+        self.assertContains(response, '연결 자료 · 재무 (기록) · 운영 (문서)')
+        self.assertNotContains(response, self.event.title)
+        self.assertContains(self.client.get('/', {'q': 'EVT-EMPTY'}), '연결 자료 없음')
+        self.assertContains(self.client.get('/', {'q': self.event.title}), self.event.title)
 
     def test_workspace_lists_use_section_covers(self):
         self.client.force_login(self.users[Role.EDUCATION])

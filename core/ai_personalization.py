@@ -55,6 +55,19 @@ def ordered_units(units, question, role):
 
 
 @sensitive_variables()
+def preferred_evidence(units, question):
+    explicit=bool(question_focus(question))
+    candidates=[]
+    for source_id,group in units.items():
+        for unit in group:
+            score=unit['question_relevance'] if explicit else unit['role_relevance']
+            if score and unit['category']=='main' and unit['section']:
+                candidates.append((score,source_id,unit['line']))
+    return [dict(source_id=source,line=line) for _,source,line in
+            sorted(candidates,key=lambda v:(-v[0],v[1],v[2]))[:3]]
+
+
+@sensitive_variables()
 def order_verified(result, units, question, role):
     """검증을 마친 인용만 정렬한다. claim_id/quote/line과 사실 집합은 그대로 둔다."""
     matches=[]

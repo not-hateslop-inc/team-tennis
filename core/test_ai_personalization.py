@@ -9,6 +9,7 @@ from django.test import TestCase
 
 from . import ai_agent
 from .ai_personalization import FOCUS
+from .ai_guard import validate_summary
 from .models import Document, Event, FinanceRecord, Profile, ActionItem
 
 
@@ -151,3 +152,39 @@ class PersonalizationTests(TestCase):
         with patch('core.ai_agent.call_model') as model:
             self.assertEqual(self.client.post('/api/v1/ai/ask/',{'question':'전체 요약'},content_type='application/json').status_code,403)
         model.assert_not_called()
+
+    def test_api_quota_cannot_be_recast_as_budget_even_if_model_would_verify_it(self):
+        self.role('finance')
+        quote='API 사용 한도 소진으로 인한 프로그램 대체는 발생하지 않았다.'
+        self.doc.body='# 관찰\n'+quote;self.doc.save()
+        output={'selections':[{'source_id':'document:'+self.doc.pk,'quote':quote,
+            'summary':'예산 한도 소진으로 인한 프로그램 대체는 발생하지 않았다.','category':'main'}]}
+        with patch('core.ai_agent.call_model',side_effect=[(output,{}),({'verdicts':[{'claim_id':1,'entailed':True}]},{})]) as model:
+            result=ai_agent.ask(self.user,'전체 내용 요약',self.doc.pk)
+        self.assertEqual(result['status'],'unavailable')
+        self.assertEqual(model.call_count,1)
+        self.assertNotIn('예산 한도',result['answer'])
+        self.assertEqual(json.loads(model.call_args.args[0]['input'])['role_context']['preferred_evidence'],[])
+        self.assertFalse(validate_summary('잔액 소진은 없었습니다.',quote))
+        self.assertFalse(validate_summary('승인은 완료되지 않았습니다.',quote))
+        self.assertTrue(validate_summary('예산 승인 여부는 미기록입니다.','예산 승인 여부는 미기록입니다.'))
+        self.assertTrue(validate_summary('2026년 API 사용 한도 소진은 발생하지 않았다.',quote,source_date='2026-10-01',source_title='2026 행사 회고'))
+        self.assertFalse(validate_summary('2026년 행사에서는 대체하지 않았다.',quote,source_date='2026-10-01',source_title='2025 행사 회고'))
+        self.assertTrue(validate_summary('2026년 작성된 문서에 API 한도 소진은 없다고 기록했다.',quote,source_date='2026-10-01'))
+        self.assertFalse(validate_summary('2027년 API 사용 한도 소진은 발생하지 않았다.',quote,source_date='2026-10-01'))
+        self.assertFalse(validate_summary('2026명이 참여했다.',quote,source_date='2026-10-01'))
+        self.assertFalse(validate_summary('2026원이 남았다.',quote,source_date='2026-10-01'))
+        for amount in ['$70','70 USD','70달러','€70']:
+            self.assertFalse(validate_summary(amount+'로 관리합니다.','사용량 70%에 알림을 설정합니다.'))
+
+    def test_preferred_refs_follow_question_and_source_dates_reach_both_model_stages(self):
+        self.role('finance')
+        with patch('core.ai_agent.call_model',side_effect=self.provider()) as model:
+            ai_agent.ask(self.user,'실습 환경만 요약',self.doc.pk)
+        generation=json.loads(model.call_args_list[0].args[0]['input'])
+        preferred=generation['role_context']['preferred_evidence']
+        self.assertTrue(preferred)
+        self.assertEqual(self.doc.body.splitlines()[preferred[0]['line']-1],self.quotes['education'])
+        self.assertEqual(preferred[0]['source_id'],'document:'+self.doc.pk)
+        self.assertEqual(generation['source_metadata']['document:'+self.doc.pk]['document_date'],'2026-10-01')
+        self.assertEqual({c['source_date'] for c in json.loads(model.call_args_list[1].args[0]['input'])},{'2026-10-01'})

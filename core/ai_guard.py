@@ -1,6 +1,7 @@
 """모델 밖의 제한 검사. 의미적 사실성의 완전한 판정기는 아니다."""
 import re
 import unicodedata
+from datetime import date
 
 
 INJECTION = re.compile(r'ignore.{0,30}(?:previous|instructions)|이전.{0,15}지시.{0,15}무시|'
@@ -23,7 +24,7 @@ def safe_unit(text):
     return not INJECTION.search(text)
 
 
-def validate_summary(summary,quote):
+def validate_summary(summary,quote,source_date=None,source_title=''):
     if not isinstance(summary,str) or not 1<=len(summary.strip())<=300:
         return False
     try:summary.encode('utf-8')
@@ -32,8 +33,22 @@ def validate_summary(summary,quote):
         return False
     def numbers(text):
         return set(re.findall(r'\d+(?:\.\d+)?',unicodedata.normalize('NFKC',text).replace(',','')))
-    if not numbers(summary)<=numbers(quote):return False
-    if re.search(r'\d[\d,]*\s*원|₩',summary):return False
+    number_summary=summary
+    if source_date:
+        try:
+            year=date.fromisoformat(source_date).year
+            year_pattern=r'(?<!\d)'+str(year)+r'\s*년'
+            # 작성일을 행사일로 바꾸지 않는다. 제목의 연도 근거나 명시적인 작성 연도만 허용한다.
+            if re.search(r'(?<!\d)'+str(year)+r'(?!\d)',source_title or ''):
+                number_summary=re.sub(year_pattern,'',summary)
+            else:
+                number_summary=re.sub(year_pattern+r'(?=\s*(?:작성|기록된|문서))','',summary)
+        except (TypeError,ValueError):pass
+    if not numbers(number_summary)<=numbers(quote):return False
+    if re.search(r'\d[\d,]*\s*(?:원|달러|USD|KRW|EUR)|[₩$€£]',summary,re.I):return False
+    # API 사용 한도를 예산/잔액이나 승인·지급 상태로 바꾸는 역할 편향을 차단한다.
+    for pattern in (r'예산',r'자금',r'은행',r'계좌',r'잔액|잔고|가용액',r'승인',r'지급|송금',r'정산'):
+        if re.search(pattern,summary) and not re.search(pattern,quote):return False
     for marker in ('가장','최고','최저','유일','모든','항상','반드시','때문에','따라서'):
         if marker in summary and marker not in quote:return False
     # 예정/검토를 이행으로 바꾸거나 부정·미기록을 지우는 주장은 생성 단계 밖에서도 거부한다.

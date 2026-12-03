@@ -17,7 +17,7 @@ from .finance_balance import balance_summaries
 from .ai_search import rank, rank_queries, concepts, normalize, words, event_topics
 from .ai_guard import blocked_request, safe_unit, validate_summary
 from .ai_grounding import verify
-from .ai_personalization import ordered_units, model_context, order_verified, finance_frame
+from .ai_personalization import ordered_units, model_context, order_verified, finance_frame, preferred_evidence
 from .permissions import documents_for, finance_for, role_for
 
 MAX_DOCUMENTS = 4
@@ -212,6 +212,10 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
         'required': ['source_id', 'quote', 'summary', 'category'], 'additionalProperties': False}}},
         'required': ['selections'], 'additionalProperties': False}
     model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
+    role_context=model_context(role_for(user),question)
+    role_context['preferred_evidence']=preferred_evidence(units,question)
+    source_metadata={s['id']:dict(title=s['title'],document_date=str(s['document_date']) if s.get('document_date') else None,
+        status=s['status'],as_of=str(s['as_of']) if s.get('as_of') else None) for s in sources if s['id'] in units}
     payload = dict(model=model, store=False, max_output_tokens=MAX_OUTPUT,
         reasoning={'effort': 'none'},
         instructions=('You are a helpful internal work assistant. Understand the question purpose first; answer naturally in Korean '
@@ -230,10 +234,17 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
             'Roles have equal read access; never limit evidence to the author department. '
             'If no role-specific evidence exists, use common evidence rather than inventing responsibilities. '
             'For finance, do not compute money or replace server financial facts. '
+            'API usage quota is not a financial budget or bank balance. Do not add budget, approval or payment '
+            'meaning unless explicitly present in the supporting unit. '
+            'Use source_metadata dates to distinguish past plans and assignments from the future event in the question. '
+            'document_date is a writing date, not an event date; event years need explicit title or unit evidence. '
+            'Do not reassign a past owner or deadline to next year. '
+            'Consider role_context.preferred_evidence source/line references first; when they answer this question, '
+            'include at least one such concrete finding. These are preferences, not new facts or permission to infer. '
             'Return empty selections if sources cannot answer. Never claim a plan was completed.'),
         input=json.dumps({'question': question, 'role_priority': role_for(user),
-            'role_context':model_context(role_for(user),question),
-            'sources': units}, ensure_ascii=False),
+            'role_context':role_context,
+            'sources': units,'source_metadata':source_metadata}, ensure_ascii=False),
         text={'format': {'type': 'json_schema', 'name': 'evidence_selection', 'strict': True, 'schema': schema}})
     if purpose=='preparation':
         schema['properties']['selections']['maxItems']=3
@@ -271,12 +282,14 @@ def summarize(user, question, docs, relationships, warnings, *, deadline=None, p
             item=dict(source_id=key, quote=quote, line=match['line'])
             if 'summary' in selection:
                 summary=selection['summary']
-                if not validate_summary(summary,match['text']):
+                if not validate_summary(summary,match['text'],source_date=source_metadata[key]['document_date'],
+                                        source_title=source_metadata[key]['title']):
                     rejected+=1
                     continue
                 item.update(summary=summary,claim_id=len(claims)+1)
                 claims.append(dict(claim_id=len(claims)+1,summary=summary,quote=quote,
-                    source_unit=match['text'],heading=match['section'],category=kind))
+                    source_unit=match['text'],heading=match['section'],category=kind,
+                    source_date=source_metadata[key]['document_date'],source_title=source_metadata[key]['title']))
             result['sections'][kind].append(item)
         if claims:
             valid,verification_usage=verify(claims,call_model,model,deadline)

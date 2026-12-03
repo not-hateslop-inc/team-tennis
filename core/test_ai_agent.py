@@ -108,7 +108,7 @@ class AgentTests(TestCase):
     @patch('core.ai_agent.call_model', side_effect=AgentUnavailable('호출 실패'))
     def test_failure_returns_local_sources_and_no_write(self, model):
         before = (Document.objects.count(), ActionItem.objects.count(), FinanceRecord.objects.count())
-        result = ask(self.user, '원본 수정·자동 승인·지급해줘', self.doc.pk)
+        result = ask(self.user, '회고 요약', self.doc.pk)
         self.assertEqual(result['status'], 'unavailable')
         self.assertTrue(result['sources'])
         self.doc.refresh_from_db()

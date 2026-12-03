@@ -53,6 +53,7 @@
         quotes.append(detail);
       }
       for (const [key,label] of Object.entries({main:'주요 내용',questions:'명시된 질문',actions:'명시된 후속 행동'})) {
+        if(data.preparation?.considerations?.length) continue;
         const items=data.sections?.[key];if (!Array.isArray(items) || !items.length) continue;
         quotes.append(make('h3',label));
         for (const item of items) {const quote=make('blockquote',item.quote);const src=data.sources.find(s=>s.id===item.source_id);if(src)quote.append(make('br',''),link(src.href,'출처: '+src.title,true));if(item.summary){const detail=make('details','');detail.append(make('summary','근거 '+item.claim_id+' · '+(src?.title || '원문')),quote);quotes.append(detail);}else quotes.append(quote);}

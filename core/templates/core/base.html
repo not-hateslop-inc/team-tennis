@@ -37,6 +37,10 @@
     {% if workspace_role %}
       <div class="workspace-menu">
         <button class="workspace-menu-toggle" type="button" aria-controls="workspace-links" aria-expanded="false" hidden>메뉴</button>
+        <a class="ai-launcher" href="{% if active_section == 'ai' %}#question{% else %}{% url 'ai-question' %}{% endif %}">
+          <span class="assistant-mascot" aria-hidden="true"><span class="mascot-face"></span></span>
+          <span>AI 질문</span>
+        </a>
         <div class="workspace-menu-links" id="workspace-links">
           <div class="workspace-menu-content">
             <nav class="sidebar" aria-label="자료 메뉴">
@@ -56,12 +60,6 @@
       {% block content %}{% endblock %}
     </main>
   </div>
-  {% if workspace_role %}
-    <a class="ai-launcher" href="{% if active_section == 'ai' %}#question{% else %}{% url 'ai-question' %}{% endif %}">
-      <span class="assistant-mascot" aria-hidden="true"><span class="mascot-face"></span></span>
-      <span>AI 질문</span>
-    </a>
-  {% endif %}
   <div class="navigation-status" data-navigation-status role="status" hidden>자료를 불러오는 중입니다.</div>
 </body>
 </html>

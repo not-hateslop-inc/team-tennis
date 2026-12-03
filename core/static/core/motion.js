@@ -59,32 +59,3 @@ for (const scene of document.querySelectorAll('[data-pointer-scene]')) {
     motionAllowed.addEventListener('change', resetScene);
     finePointer.addEventListener('change', resetScene);
 }
-
-if (motionAllowed.matches && 'IntersectionObserver' in window) {
-    const viewportBottom = document.documentElement.clientHeight;
-    const pending = [...document.querySelectorAll('[data-reveal]')]
-        .filter((section) => section.getBoundingClientRect().top >= viewportBottom);
-
-    const observer = new IntersectionObserver((entries) => {
-        if (!motionAllowed.matches) return;
-        for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            observer.unobserve(entry.target);
-            entry.target.classList.remove('scroll-reveal-pending');
-            entry.target.classList.add('scroll-reveal-enter');
-        }
-    });
-
-    for (const section of pending) {
-        section.classList.add('scroll-reveal-pending');
-        observer.observe(section);
-    }
-
-    motionAllowed.addEventListener('change', () => {
-        if (motionAllowed.matches) return;
-        observer.disconnect();
-        for (const section of pending) {
-            section.classList.remove('scroll-reveal-pending', 'scroll-reveal-enter');
-        }
-    });
-}

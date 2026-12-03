@@ -1,12 +1,12 @@
 {% extends 'core/base.html' %}{% load static workspace %}
-{% block title %}{{ event.title }}{% endblock %}
+{% block title %}{% if event.has_confirmed_title %}{{ event.title }}{% else %}{{ event.id }} · 행사명 미확인{% endif %}{% endblock %}
 {% block scripts %}<script src="{% static 'core/team/review.js' %}" defer></script>{% endblock %}
 {% block content %}
 <a class="back" href="{% url 'event-list' %}"><span class="link-arrow link-arrow--back" aria-hidden="true">←</span> 행사 목록</a>
 <section class="hero" aria-labelledby="event-title">
   <div class="hero-copy">
-    {% if event.title != event.id %}<p class="event-id">{{ event.id }}</p>{% endif %}
-    <h1 id="event-title">{{ event.title }}</h1>
+    <p class="event-id">{{ event.id }}</p>
+    <h1 id="event-title">{% if event.has_confirmed_title %}{{ event.title }}{% else %}행사명 미확인{% endif %}</h1>
     <p class="hero-description">운영·교육 자료와 담당 확인 사항을 살펴보세요.</p>
     <a class="button primary hero-button" href="#actions">확인 사항 열기 <span class="link-arrow link-arrow--down" aria-hidden="true">↓</span></a>
   </div>
@@ -17,9 +17,27 @@
   <div><dt>미검토</dt><dd id="unreviewed-count">{{ unreviewed_count }}</dd></div>
   <div><dt>확인</dt><dd id="confirmed-count">{{ confirmed_count }}</dd></div>
 </dl>
-{% if event.as_of or event.source_reference or event.source_url %}
-<section class="panel">{% include 'core/source.html' with record=event hide_status=True %}</section>
-{% endif %}
+<section class="panel" aria-labelledby="event-source-title">
+  <h2 id="event-source-title">행사 정보와 출처</h2>
+  <dl class="metadata">
+    <dt>행사 기준일</dt><dd>{{ event.event_date|date:'Y-m-d'|default:'미기록' }}</dd>
+    <dt>원본 상태</dt><dd>{{ event.status|default:'미기록' }}</dd>
+    <dt>자료 기준일</dt><dd>{{ event.as_of|date:'Y-m-d'|default:'미기록' }}</dd>
+    <dt>원문</dt><dd>{% if event_source_link %}<a href="{{ event_source_link }}">행사 원문 열기 <span aria-hidden="true">↗</span></a>{% else %}원문 링크 미기록{% endif %}</dd>
+  </dl>
+  {% if event.source_reference or event.source_url or event_source_metadata %}
+    <details class="source-trace">
+      <summary>출처 추적 정보</summary>
+      {% if event.source_reference or event.source_url %}
+        <dl class="metadata">
+          {% if event.source_reference %}<dt>원본 파일·참조</dt><dd>{{ event.source_reference }}</dd>{% endif %}
+          {% if event.source_url %}<dt>원본 주소</dt><dd>{{ event.source_url }}</dd>{% endif %}
+        </dl>
+      {% endif %}
+      {% if event_source_metadata %}<pre class="document-body" aria-label="원본 메타데이터">{{ event_source_metadata }}</pre>{% endif %}
+    </details>
+  {% endif %}
+</section>
 <section class="section" id="materials" aria-labelledby="materials-title">
   <div class="section-header"><h2 id="materials-title">운영·교육 자료</h2><a href="{% url 'document-list' %}">전체 자료 보기 <span class="link-arrow" aria-hidden="true">→</span></a></div>
   <ul class="clean">{% for document in documents %}

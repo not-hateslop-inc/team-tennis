@@ -9,7 +9,7 @@ from django.db.models.functions import Cast, Trim
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .document_reading import DocumentReader
+from .document_reading import DocumentReader, safe_external
 from .finance_balance import balance_summaries
 from .models import ActionItem, Department, Event, RecruitmentRecord
 from .permissions import actions_for, can_review, can_view_recruitment, documents_for, finance_for, role_for, accounting_rows_for
@@ -85,28 +85,29 @@ def event_list(request):
     if query:
         records = records.filter(Q(id__icontains=query) | Q(title__icontains=query))
     page = Paginator(records, 25).get_page(request.GET.get('page'))
-    add_event_summary_titles(page, request.user)
+    add_unnamed_event_materials(page, request.user)
     return render(request, 'core/event_list.html', {'events': page, 'page_obj': page, 'query': query})
 
 
-def add_event_summary_titles(events, user):
-    unnamed = [event for event in events if not event.title.strip() or event.title == event.id]
+def add_unnamed_event_materials(events, user):
+    unnamed = [event for event in events if not event.has_confirmed_title]
     if not unnamed:
         return
     event_ids = [event.pk for event in unnamed]
     related = defaultdict(lambda: defaultdict(set))
     documents = documents_for(user).filter(events__pk__in=event_ids).values_list('events__pk', 'department').distinct()
     finance = finance_for(user).filter(event_id__in=event_ids).values_list('event_id', 'department').distinct()
-    for kind, rows in (('문서', documents), ('재무 기록', finance)):
-        for event_id, department in rows:
-            related[event_id][department].add(kind)
+    for event_id, department in documents:
+        related[event_id][department].add('문서')
+    for event_id, department in finance:
+        related[event_id][department].add('기록' if department == Department.FINANCE else '재무 기록')
     for event in unnamed:
         parts = []
         for department, label in Department.choices:
             kinds = related[event.pk].get(department)
             if kinds:
-                parts.append(f"{label} {'·'.join(sorted(kinds))}")
-        event.summary_title = ' / '.join(parts) or '연결 자료 없음'
+                parts.append(f"{label} ({', '.join(sorted(kinds))})")
+        event.material_summary = ' · '.join(parts)
 
 
 @access('GET')
@@ -115,6 +116,8 @@ def event_detail(request, event_id):
     actions = list(actions_for(request.user).filter(event=event).select_related('assignee', 'source_document').order_by('id'))
     return render(request, 'core/event_detail.html', {
         'event': event, 'actions': actions, 'editable_action_ids': {action.pk for action in actions if can_review(request.user, action)},
+        'event_source_link': safe_external(event.source_url or ''),
+        'event_source_metadata': json.dumps(event.source_metadata, ensure_ascii=False, indent=2) if event.source_metadata else '',
         'unreviewed_count': sum(action.review_status == ActionItem.ReviewStatus.UNREVIEWED for action in actions),
         'confirmed_count': sum(action.review_status == ActionItem.ReviewStatus.CONFIRMED for action in actions),
         'statuses': ActionItem.ReviewStatus.choices,

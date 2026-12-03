@@ -1,0 +1,13 @@
+{% extends 'core/base.html' %}{% load static %}
+{% block title %}업무 자료실{% endblock %}
+{% block content %}
+<section class="landing" data-pointer-scene aria-labelledby="landing-title">
+  <figure class="landing-art" data-pointer-layer aria-hidden="true">
+    <img src="{% static 'core/team/archive.jpg' %}" width="1200" height="800" alt="">
+  </figure>
+  <div class="landing-copy">
+    <h1 id="landing-title">nothateslop.inc <span>업무 자료실</span></h1>
+    <p class="support-copy">행사·문서·재무·채용 기록을 한곳에서 찾으세요.</p>
+  </div>
+</section>
+{% endblock %}

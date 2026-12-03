@@ -1,1 +1,28 @@
-{% extends 'core/base.html' %}{% block title %}행사{% endblock %}{% block content %}<section class="hero" aria-labelledby="workspace-title"><div class="hero-copy"><p class="eyebrow"><span class="signal" aria-hidden="true"></span> 업무 아카이브</p><h1 id="workspace-title">행사 자료</h1><p class="hero-description">운영·교육 자료와 재무 기록을 행사별로 살펴보세요.</p><a class="button primary hero-button" href="#events">행사 살펴보기 ↘</a></div><div class="hero-figure" aria-hidden="true"></div></section><h2 id="events">행사 아카이브</h2>{% include 'core/list_tools.html' %}<div class="table-wrap"><table><thead><tr><th>행사 ID · 제목</th><th>행사 기준일</th><th>원본 상태</th><th>자료 기준일</th></tr></thead><tbody>{% for event in events %}<tr><td><span class="id">{{ event.id }}</span><a class="row-title" href="{% url 'event-detail' event.id %}">{{ event.title }}</a></td><td>{{ event.event_date|date:'Y-m-d'|default:'미기록' }}</td><td><span class="badge">{{ event.status|default_if_none:'미기록' }}</span></td><td>{{ event.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">표시할 행사가 없습니다. 검색 조건이나 등록된 자료를 확인하세요.</td></tr>{% endfor %}</tbody></table></div>{% include 'core/pagination.html' %}{% endblock %}
+{% extends 'core/base.html' %}
+{% block title %}행사{% endblock %}
+{% block content %}
+<header class="page-heading page-heading--illustrated" aria-labelledby="events">
+  {% include 'core/cover.html' %}
+  <h1 id="events">행사</h1>
+  <p class="support-copy">행사별 운영·교육 자료와 재무 기록을 살펴보세요.</p>
+</header>
+<section class="event-index" aria-label="행사 목록">
+  {% include 'core/list_tools.html' %}
+  {% if events %}
+    <ul class="event-list">
+      {% for event in events %}
+        <li data-reveal>
+          <a class="event-link" href="{% url 'event-detail' event.id %}">
+            <span class="event-id">{{ event.id }}</span>
+            <span class="event-title">{{ event.summary_title|default:event.title }}</span>
+            <span class="event-arrow link-arrow" aria-hidden="true">↗</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="panel empty">{% if query %}검색 조건에 맞는 행사가 없습니다. 검색어를 바꿔 보세요.{% else %}등록된 행사가 없습니다.{% endif %}</p>
+  {% endif %}
+  {% include 'core/pagination.html' %}
+</section>
+{% endblock %}

@@ -1,1 +1,25 @@
-{% extends 'core/base.html' %}{% block title %}채용 기록{% endblock %}{% block content %}<header class="page-heading"><p class="eyebrow">Recruitment</p><h1>채용 기록</h1></header>{% include 'core/list_tools.html' %}<div class="table-wrap"><table><thead><tr><th>지원자 ID · 분야</th><th>원본 결과</th><th>자료 기준일</th></tr></thead><tbody>{% for record in page_obj %}<tr><td><a class="row-title" href="{% url 'recruitment-detail' record.id %}">{{ record.title }}</a></td><td><span class="badge">{{ record.status|default_if_none:'미기록' }}</span></td><td>{{ record.as_of|date:'Y-m-d'|default:'미기록' }}</td></tr>{% empty %}<tr><td colspan="3" class="empty">등록된 채용 기록이 없습니다.</td></tr>{% endfor %}</tbody></table></div>{% include 'core/pagination.html' %}{% endblock %}
+{% extends 'core/base.html' %}
+{% block title %}채용 기록{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>채용 기록</h1>
+</header>
+{% include 'core/list_tools.html' %}
+{% if sort == 'result' %}<p class="sort-note" id="result-sort-order">합격 → 불합격 → 지원 철회 → 기타·미기록</p>{% endif %}
+<div class="table-wrap">
+  <table{% if sort == 'result' %} aria-describedby="result-sort-order"{% endif %}>
+    <thead><tr><th scope="col">지원자 ID · 분야</th><th scope="col">채용 결과</th></tr></thead>
+    <tbody>
+      {% for record in page_obj %}
+        <tr>
+          <td><a class="row-title" href="{% url 'recruitment-detail' record.id %}">{{ record.title }}</a></td>
+          <td><span class="badge{% if record.status == '합격' %} accepted{% elif record.status == '불합격' %} rejected{% endif %}">{{ record.status|default:'미기록' }}</span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="2" class="empty">{% if query %}검색 조건에 맞는 채용 기록이 없습니다. 검색어를 바꿔 보세요.{% else %}등록된 채용 기록이 없습니다.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'core/pagination.html' %}
+{% endblock %}

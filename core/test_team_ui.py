@@ -53,3 +53,18 @@ class TeamScreenIntegrationTests(TestCase):
 
     def test_login_keeps_signup_link(self):
         self.assertContains(self.client.get('/accounts/login/'), '회원가입')
+
+    def test_public_landing_and_protected_login_return(self):
+        landing = self.client.get('/')
+        self.assertContains(landing, 'href="/accounts/login/"')
+        self.assertNotContains(landing, self.event.title)
+        self.assertNotContains(landing, 'name="password"')
+
+        target = '/events/EVT-TEST/'
+        login_url = f'/accounts/login/?next={target}'
+        self.assertRedirects(self.client.get(target), login_url)
+        self.assertContains(self.client.get(login_url), f'name="next" value="{target}"')
+        response = self.client.post('/accounts/login/', {
+            'username': 'operations', 'password': self.password, 'next': target,
+        })
+        self.assertRedirects(response, target)

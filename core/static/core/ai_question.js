@@ -61,6 +61,10 @@
       const warnings=document.querySelector('#ai-warnings');warnings.replaceChildren();
       for (const warning of data.warnings || []) warnings.append(make('li',warning));
       const sources=document.querySelector('#ai-sources');sources.replaceChildren();
+      const additional=make('details','');
+      const catalogCount=data.sources.filter(s=>s.text_scope==='catalog_only').length;
+      if(catalogCount) additional.append(make('summary','추가 관련 자료 '+catalogCount+'개'));
+      const foldCatalog=data.status==='answered' && data.preparation?.considerations?.length;
       if (!data.sources.length) sources.append(make('p','표시할 출처가 없습니다.'));
       for (const source of data.sources) {
         const article=make('article','');article.append(make('h3',source.title),
@@ -69,8 +73,10 @@
         if (source.source_reference) {const trace=make('details','');trace.append(make('summary','출처 추적 정보'),make('p',source.source_reference));article.append(trace);}
         if(source.text_scope==='catalog_only') article.append(make('p','자료 상세에서 원문과 기록을 확인할 수 있습니다.'));
         else {const details=make('details','');details.append(make('summary',source.text_scope==='selected_evidence'?'인용한 원문 보기':'근거 원문 보기'),make('pre',source.text));article.append(details);}
-        sources.append(article);
+        if(foldCatalog && source.text_scope==='catalog_only') additional.append(article);
+        else sources.append(article);
       }
+      if(foldCatalog && catalogCount) sources.append(additional);
       result.hidden=false;
     } catch (error) {status.dataset.state='error';status.textContent=error.name==='AbortError'?'응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.':error.message || '연결에 실패했습니다.';}
     finally {clearTimeout(timer);busy=false;button.disabled=false;result.setAttribute('aria-busy','false');}

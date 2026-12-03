@@ -182,6 +182,12 @@ GET /ai/는 승인 사용자 전용 질문 화면이다. 기존 POST /api/v1/ai/
 
 준비·고려 사항 질문은 여러 과거 행사 자료를 사용할 수 있으며 ID/연도 확인을 먼저 강제하지 않는다. 단일 금액·승인 확인이 필요한 경우에는 실제 sources를 먼저 제시하고 clarification_required=true로 필요한 범위를 묻는다. 미등록 미래 계획을 과거 금액으로 답하지 않는다. ‘내년’은 질문 시점 Asia/Seoul 날짜 기준이다.
 
-추가 모드 answer_mode=evidence_preparation, verification=server_topic_rules_exact_quotes는 외부 모델 없는 로컬 준비 브리핑이다. preparation의 question_date/target_year, considerations 배열(key/title/fact/proposal/evidence_id/source_id/quote/line), unknowns/basis를 추가한다. facts와 검토 제안은 구분하고 sections.actions나 업무 기록으로 저장하지 않는다. model/usage는 null이다. 기존 응답 필드·상태 enum·요청 계약·인증/승인/CSRF·쓰기 권한은 유지한다.
+answer_mode=evidence_preparation은 원문 생성 요약과 독립 검증을 사용한다. 성공 시 verification=independent_model_and_server_checks, preparation.basis=verified_source_summaries다. question_date/target_year, considerations 배열(key/title/fact/proposal/evidence_id/source_id/quote/line), unknowns는 유지한다. fact는 검증된 구체적 과거 내용이며 proposal은 이를 이번 조건에 적용할지 검토하는 문구로 분리하고 자동 저장하지 않는다. 원문의 actions는 여전히 원문에 명시된 과거 조치다. AI/검증/전송 승인 불가면 unavailable과 실제 자료 목록, basis=reference_catalog_only 및 빈 considerations를 제공한다. 고정 여섯 주제 정답은 제거했다. model/usage는 실제 결과를 반영하며 null일 수도 있다.
 
 sources의 선택 text_scope는 selected_evidence(인용 묶음) 또는 catalog_only(목록 정보)다. 기존 sha256는 제공 text의 지문이며 문서의 선택 original_sha256는 전체 저장 본문의 지문이다. 선택 body_available은 본문 확보 여부다. 클라이언트는 catalog_only를 빈 전체 원문으로 오인하지 말고 상세 링크를 제공하며, preparation의 P번호와 인용을 기존 근거 영역에서 일반 텍스트로 표시한다. 화면 전면 변경이나 새 원문 전송은 없다. 계약·상한·실제 커버리지와 제한은 [준비 질문 인계](20-AI-준비-질문과-근거.md)를 따른다.
+
+### 모델 기반 질의 해석과 전송 경계
+
+선택 AI_SEMANTIC_ENABLED=1이면 문서 선택/명시 ID/이전 문맥이 없는 질문만 최대 6개 한국어 검색 구절과 preparation/lookup 의도로 해석한다. 서버가 검증한 구절별 로컬 검색 순위를 합치며 출력으로 SQL/도구/새 관계를 실행하지 않는다. query_interpretation=model_question_only를 선택적으로 추가한다. 이 단계는 원문/목록/재무를 외부로 보내지 않는다. 모든 원문 생성 경로는 AI_APPROVED_SOURCES_FILE의 ID+전체 본문 SHA256 허용표와 기존 외부 전송 설정을 함께 검증한다. 의미 해석을 끄거나 허용표가 없다고 원문 전송 검사를 우회하지 않는다.
+
+질의 해석 180 + 생성 1100 + 검증 500 출력 토큰, 전체 25초 공유·자동 재시도 없음이다. 준비 생성은 3개 main 사실, 인용 180자/요약 120자 상한을 서버에서도 검사한다. 기존 상태 enum/요청/세션·승인·CSRF·읽기/쓰기 계약은 유지한다. UI는 검증된 P번호 인용을 재사용하며 중복 근거 표시만 생략한다. 실제 원문 전송 범위·실호출/실패·평가는 [최신 인계](21-AI-의미-해석과-검증-요약.md)를 따른다.

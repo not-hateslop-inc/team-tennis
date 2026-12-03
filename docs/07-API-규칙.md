@@ -177,3 +177,11 @@ GET /ai/는 승인 사용자 전용 질문 화면이다. 기존 POST /api/v1/ai/
 생성 1100 + 독립 검증 500 출력 토큰, 두 요청 합계 25초 예산, 재시도 없음이다. usage는 알려진 두 응답 사용량의 합이며 실패 요청의 미반환 사용량까지 확정하지 않는다. 기존 입력/세션·승인/CSRF·분당/동시 호출 한도를 유지한다. 코드/원문 지시를 실행하지 않고 새 모델 도구·쓰기/SQL·외부 색인 기능은 없다.
 
 팀원은 기존 질문 화면에서 근거 번호의 quote를 펼치고, answer/summary/text는 textContent로 표시한다. context는 현재 화면 변수로만 두며 브라우저 저장소/분석 로그에 넣지 않는다. 새 선택·새 주제는 초기화하고 invalid_context면 자료를 다시 고르게 한다. 이전 docs15의 단일 호출·인용만 조립하던 서비스 설명은 이 절에서 대체한다. 기존 필드/URL·ID·권한은 삭제하지 않는다. 재현·실측·한계는 [AI 검색과 요약 평가](19-AI-검색과-요약-평가.md)를 따른다.
+
+## 준비 질문의 참고 근거와 제안 (2026-12-03)
+
+준비·고려 사항 질문은 여러 과거 행사 자료를 사용할 수 있으며 ID/연도 확인을 먼저 강제하지 않는다. 단일 금액·승인 확인이 필요한 경우에는 실제 sources를 먼저 제시하고 clarification_required=true로 필요한 범위를 묻는다. 미등록 미래 계획을 과거 금액으로 답하지 않는다. ‘내년’은 질문 시점 Asia/Seoul 날짜 기준이다.
+
+추가 모드 answer_mode=evidence_preparation, verification=server_topic_rules_exact_quotes는 외부 모델 없는 로컬 준비 브리핑이다. preparation의 question_date/target_year, considerations 배열(key/title/fact/proposal/evidence_id/source_id/quote/line), unknowns/basis를 추가한다. facts와 검토 제안은 구분하고 sections.actions나 업무 기록으로 저장하지 않는다. model/usage는 null이다. 기존 응답 필드·상태 enum·요청 계약·인증/승인/CSRF·쓰기 권한은 유지한다.
+
+sources의 선택 text_scope는 selected_evidence(인용 묶음) 또는 catalog_only(목록 정보)다. 기존 sha256는 제공 text의 지문이며 문서의 선택 original_sha256는 전체 저장 본문의 지문이다. 선택 body_available은 본문 확보 여부다. 클라이언트는 catalog_only를 빈 전체 원문으로 오인하지 말고 상세 링크를 제공하며, preparation의 P번호와 인용을 기존 근거 영역에서 일반 텍스트로 표시한다. 화면 전면 변경이나 새 원문 전송은 없다. 계약·상한·실제 커버리지와 제한은 [준비 질문 인계](20-AI-준비-질문과-근거.md)를 따른다.

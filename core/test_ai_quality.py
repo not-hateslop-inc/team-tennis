@@ -135,8 +135,9 @@ class QualityTests(TestCase):
     def test_event_only_ambiguity_and_missing_followup_ask_for_clarification(self):
         Event.objects.create(id='EVT-802',title='2025 하반기 사내 워크숍')
         with patch('core.ai_agent.call_model') as model:
-            result=ai_agent.ask(self.user,'사내 워크숍은 어떤 행사야?')
+            result=ai_agent.ask(self.user,'사내 워크숍 승인 금액은 얼마야?')
             self.assertTrue(result['clarification_required']);model.assert_not_called()
+            self.assertTrue(result['sources'])
             self.assertTrue(ai_agent.ask(self.user,'그럼 담당자는?')['clarification_required'])
         missing=Event.objects.create(id='EVT-803',title='확인한 행사',status='예정')
         result=ai_agent.ask(self.user,'EVT-803 일정')

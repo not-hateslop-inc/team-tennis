@@ -16,7 +16,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="{% url 'event-list' %}">
-        <span class="brand-name">nothateslop.inc</span><small>업무 자료실</small>
+        <span class="brand-name">nothateslop.inc</span>{% block brand_label %}<small>업무 자료실</small>{% endblock %}
       </a>
       <div class="account">
         {% if user.is_authenticated %}

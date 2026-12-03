@@ -1,7 +1,8 @@
 {% extends 'core/base.html' %}
 {% block title %}채용 기록{% endblock %}
 {% block content %}
-<header class="page-heading">
+<header class="page-heading page-heading--illustrated">
+  {% include 'core/cover.html' with cover_image='core/team/cover-ceo.jpg' %}
   <h1>채용 기록</h1>
 </header>
 {% include 'core/list_tools.html' %}

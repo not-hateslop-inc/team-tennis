@@ -1,4 +1,11 @@
-{% extends 'core/base.html' %}{% block title %}문서 · 교육 자료{% endblock %}{% block content %}<header class="page-heading"><p class="eyebrow">Knowledge</p><h1>문서 · 교육 자료</h1></header>
+{% extends 'core/base.html' %}
+{% block title %}문서 · 교육 자료{% endblock %}
+{% block content %}
+<header class="page-heading page-heading--illustrated">
+  {% include 'core/cover.html' with cover_image='core/team/cover-education.jpg' %}
+  <p class="eyebrow">Knowledge</p>
+  <h1>문서 · 교육 자료</h1>
+</header>
 <form method="get" class="panel sheet-filters"><label>자료 검색 <input name="q" value="{{ query }}"></label><label>문서 유형 <select name="type" data-submit-on-change><option value="">전체 유형</option>{% for type in types %}<option value="{{ type }}"{% if selected_type == type %} selected{% endif %}>{{ type }}</option>{% endfor %}</select></label><button>조회</button></form><p>{{ page_obj.paginator.count }}건</p>
 <p class="table-scroll-note">표를 좌우로 스크롤할 수 있습니다.</p>
 <div class="table-wrap table-wrap--wide" data-reveal role="region" aria-label="문서 및 교육 자료 표" tabindex="0"><table><thead><tr><th scope="col">문서 제목</th><th scope="col">문서 유형</th><th scope="col">작성일</th><th scope="col">원본 상태</th></tr></thead><tbody>{% for document in page_obj %}<tr><td><a class="row-title" href="{% url 'document-detail' document.id %}">{{ document.title }}</a>{% if document.human_id %}<span class="id">{{ document.human_id }}</span>{% endif %}</td><td>{{ document.document_type }}</td><td class="date-cell">{{ document.document_date|date:'Y-m-d'|default:'미기록' }}</td><td><span class="badge">{{ document.status|default_if_none:'미기록' }}</span></td></tr>{% empty %}<tr><td colspan="4" class="empty">{% if query or selected_type %}조건에 맞는 문서가 없습니다. 검색어나 문서 유형을 바꿔 보세요.{% else %}등록된 문서가 없습니다.{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% include 'core/pagination.html' %}{% endblock %}

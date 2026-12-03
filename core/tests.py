@@ -42,7 +42,10 @@ class FoundationTests(TestCase):
             data=json.dumps(payload), content_type='application/json')
 
     def test_session_login_and_post_logout(self):
-        self.assertContains(self.client.get('/'), 'nothateslop.inc <span>업무 자료실</span>')
+        landing = self.client.get('/')
+        self.assertContains(landing, '<h1 id="landing-title">nothateslop inc.</h1>', html=True)
+        self.assertContains(landing, 'Prompt The Future')
+        self.assertContains(landing, 'Be The Pioneer')
         response = self.client.post('/accounts/login/', {'username': 'operations', 'password': self.password})
         self.assertRedirects(response, '/')
         self.assertEqual(self.client.get('/api/v1/me/').json()['data']['role'], 'operations')

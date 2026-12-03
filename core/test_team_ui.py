@@ -54,9 +54,22 @@ class TeamScreenIntegrationTests(TestCase):
     def test_login_keeps_signup_link(self):
         self.assertContains(self.client.get('/accounts/login/'), '회원가입')
 
+    def test_workspace_lists_use_section_covers(self):
+        self.client.force_login(self.users[Role.EDUCATION])
+        for path, image in (
+            ('/', 'cover-operations.jpg'),
+            ('/documents/', 'cover-education.jpg'),
+            ('/finance/', 'cover-finance.jpg'),
+            ('/recruitment/', 'cover-ceo.jpg'),
+        ):
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertContains(page, f'/static/core/team/{image}', count=1)
+
     def test_public_landing_and_protected_login_return(self):
         landing = self.client.get('/')
         self.assertContains(landing, 'href="/accounts/login/"')
+        self.assertNotContains(landing, '<small>업무 자료실</small>', html=True)
         self.assertNotContains(landing, self.event.title)
         self.assertNotContains(landing, 'name="password"')
 

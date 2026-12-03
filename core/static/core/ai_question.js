@@ -40,9 +40,18 @@
       context=data.context || null;
       status.dataset.state=data.status;
       status.textContent={answered:'답변을 확인했습니다.',no_evidence:'확보된 자료에서 근거를 찾지 못했습니다.',unavailable:'AI 응답을 사용할 수 없습니다. 아래 원문 근거를 확인해 주세요.'}[data.status];
+      if(data.clarification_required) status.textContent=data.sources.length?'관련 자료를 찾았습니다. 확인할 대상을 골라 주세요.':'질문 범위를 조금 더 알려주세요.';
       if(data.parts){const labels={answered:'조회 완료',no_evidence:'근거 없음',unavailable:'사용 불가'};status.textContent+=' 문서: '+(labels[data.parts.documents] || '확인 필요')+' · 재무: '+(labels[data.parts.finance] || '확인 필요');}
       document.querySelector('#ai-answer').textContent=data.answer;
       const quotes=document.querySelector('#ai-quotes');quotes.replaceChildren();
+      for (const item of data.preparation?.considerations || []) {
+        const src=data.sources.find(s=>s.id===item.source_id);
+        if(!src) continue;
+        const detail=make('details',''), quote=make('blockquote',item.quote);
+        quote.append(make('br',''),link(src.href,'출처: '+src.title,true));
+        detail.append(make('summary','근거 '+item.evidence_id+' · '+item.title+' · '+src.title),quote);
+        quotes.append(detail);
+      }
       for (const [key,label] of Object.entries({main:'주요 내용',questions:'명시된 질문',actions:'명시된 후속 행동'})) {
         const items=data.sections?.[key];if (!Array.isArray(items) || !items.length) continue;
         quotes.append(make('h3',label));
@@ -57,7 +66,9 @@
           make('p',`원본 상태 ${source.status ?? '미기록'} · 작성일 ${source.document_date ?? '미기록'} · 기준일 ${source.as_of ?? '미기록'}`),
           link(source.href,'자료 상세',true),make('span',' · '),link(source.source_url,'원본 출처'));
         if (source.source_reference) {const trace=make('details','');trace.append(make('summary','출처 추적 정보'),make('p',source.source_reference));article.append(trace);}
-        const details=make('details','');details.append(make('summary','근거 원문 보기'),make('pre',source.text));article.append(details);sources.append(article);
+        if(source.text_scope==='catalog_only') article.append(make('p','자료 상세에서 원문과 기록을 확인할 수 있습니다.'));
+        else {const details=make('details','');details.append(make('summary',source.text_scope==='selected_evidence'?'인용한 원문 보기':'근거 원문 보기'),make('pre',source.text));article.append(details);}
+        sources.append(article);
       }
       result.hidden=false;
     } catch (error) {status.dataset.state='error';status.textContent=error.name==='AbortError'?'응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.':error.message || '연결에 실패했습니다.';}
